@@ -115,6 +115,13 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
     private int ticks = 0;
     private boolean firstTick = true;
 
+    /**
+     * Client render cache: the leads drawn from DMX cables beside the fixture to its body, and
+     * the world time they were worked out at. Owned by the renderer; never saved or synced.
+     */
+    public Object clientLeads;
+    public long clientLeadsAt = Long.MIN_VALUE;
+
     private final DMXReceiver receiver = new DMXReceiver(BASE_CHANNELS, 0) {
         @Override
         public void receiveDMXValues(byte[] data, World world, BlockPos pos) {

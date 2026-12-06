@@ -31,7 +31,13 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- **DMX cables now plug into flat fixtures.** A cable's arm ends at the edge of its block, so
+  beside or under a flat LED fixture (a panel, troffer, downlight, batten, sconce or strip) it
+  stopped in mid air, short of the light it was feeding. The fixture now draws a short lead from
+  the cable to its own body: straight in when the body is in line, otherwise in and across to the
+  nearest point of it.
 
 ## 2026.11.15
 

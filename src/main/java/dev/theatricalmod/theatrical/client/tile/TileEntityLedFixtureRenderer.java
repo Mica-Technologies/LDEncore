@@ -6,6 +6,8 @@
 package dev.theatricalmod.theatrical.client.tile;
 
 import dev.theatricalmod.theatrical.TheatricalMod;
+import dev.theatricalmod.theatrical.api.CableType;
+import dev.theatricalmod.theatrical.block.cables.BlockCable;
 import dev.theatricalmod.theatrical.block.led.BlockLedFixture;
 import dev.theatricalmod.theatrical.tiles.led.TileEntityLedFixture;
 import net.minecraft.block.Block;
@@ -24,7 +26,11 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
+import net.minecraft.util.EnumFacing;
+
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -84,6 +90,7 @@ public class TileEntityLedFixtureRenderer extends FastTESR<TileEntityLedFixture>
         int b = colour & 0xFF;
         int sky = (light >> 16) & 0xFFFF;
         int block = light & 0xFFFF;
+        renderCableLeads(te, state, x, y, z, buffer);
         if (fixture.isAimable()) {
             renderTrackHead(te, x, y, z, buffer, sprite, r, g, b, sky, block);
             return;
@@ -94,7 +101,81 @@ public class TileEntityLedFixtureRenderer extends FastTESR<TileEntityLedFixture>
         }
     }
 
-    private static final ResourceLocation HEAD_TEXTURE = new ResourceLocation(TheatricalMod.MOD_ID, "blocks/led/housing_dark");
+    private static final ResourceLocation CABLE_TEXTURE = new ResourceLocation(TheatricalMod.MOD_ID, "blocks/cable");
+    /** How often a fixture looks again for DMX cables beside it, in world ticks. */
+    private static final long LEAD_RECHECK_TICKS = 10L;
+    private static final AxisAlignedBB[] NO_LEADS = new AxisAlignedBB[0];
+
+    /**
+     * Draws a lead from each DMX cable beside the fixture to its body, so a cable reaching a flat
+     * fixture (a panel, a sconce, a strip) visibly plugs into it instead of stopping in mid air at
+     * the block's edge. Which faces have a cable is worked out every half-second rather than
+     * every frame: the client gets no neighbour updates, and six block reads per fixture per frame
+     * adds up across a room of strip.
+     */
+    private static void renderCableLeads(TileEntityLedFixture te, IBlockState state, double x, double y, double z, BufferBuilder buffer) {
+        World world = te.getWorld();
+        long now = world.getTotalWorldTime();
+        if (!(te.clientLeads instanceof AxisAlignedBB[]) || now - te.clientLeadsAt >= LEAD_RECHECK_TICKS || now < te.clientLeadsAt) {
+            te.clientLeads = computeLeads(world, te.getPos(), state);
+            te.clientLeadsAt = now;
+        }
+        AxisAlignedBB[] leads = (AxisAlignedBB[]) te.clientLeads;
+        if (leads.length == 0) {
+            return;
+        }
+        TextureAtlasSprite cable = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(CABLE_TEXTURE.toString());
+        int light = world.getCombinedLight(te.getPos(), 0);
+        int sky = (light >> 16) & 0xFFFF;
+        int block = light & 0xFFFF;
+        // A strip of the cable texture's side (the arm model's "up" face), so the lead looks like
+        // the cable it continues rather than a squashed copy of the whole sheet.
+        float u0 = cable.getInterpolatedU(2);
+        float u1 = cable.getInterpolatedU(4);
+        float v0 = cable.getInterpolatedV(4);
+        float v1 = cable.getInterpolatedV(10);
+        for (AxisAlignedBB lead : leads) {
+            double[][] c = corners(lead.offset(x, y, z));
+            quadUv(buffer, u0, u1, v0, v1, sky, block, c[4], c[0], c[1], c[5]);
+            quadUv(buffer, u0, u1, v0, v1, sky, block, c[2], c[6], c[7], c[3]);
+            quadUv(buffer, u0, u1, v0, v1, sky, block, c[3], c[1], c[0], c[2]);
+            quadUv(buffer, u0, u1, v0, v1, sky, block, c[6], c[4], c[5], c[7]);
+            quadUv(buffer, u0, u1, v0, v1, sky, block, c[2], c[0], c[4], c[6]);
+            quadUv(buffer, u0, u1, v0, v1, sky, block, c[7], c[5], c[1], c[3]);
+        }
+    }
+
+    private static void quadUv(BufferBuilder buffer, float u0, float u1, float v0, float v1, int sky, int block,
+                               double[] a, double[] b, double[] c, double[] d) {
+        buffer.pos(a[0], a[1], a[2]).color(255, 255, 255, 255).tex(u0, v0).lightmap(sky, block).endVertex();
+        buffer.pos(b[0], b[1], b[2]).color(255, 255, 255, 255).tex(u0, v1).lightmap(sky, block).endVertex();
+        buffer.pos(c[0], c[1], c[2]).color(255, 255, 255, 255).tex(u1, v1).lightmap(sky, block).endVertex();
+        buffer.pos(d[0], d[1], d[2]).color(255, 255, 255, 255).tex(u1, v0).lightmap(sky, block).endVertex();
+    }
+
+    private static AxisAlignedBB[] computeLeads(World world, net.minecraft.util.math.BlockPos pos, IBlockState state) {
+        List<AxisAlignedBB> out = null;
+        AxisAlignedBB body = null;
+        for (EnumFacing side : EnumFacing.values()) {
+            Block neighbour = world.getBlockState(pos.offset(side)).getBlock();
+            if (!(neighbour instanceof BlockCable) || ((BlockCable) neighbour).getCableType() != CableType.DMX) {
+                continue;
+            }
+            if (body == null) {
+                body = state.getBoundingBox(world, pos);
+            }
+            List<AxisAlignedBB> lead = CableLeads.lead(side, body);
+            if (!lead.isEmpty()) {
+                if (out == null) {
+                    out = new ArrayList<>();
+                }
+                out.addAll(lead);
+            }
+        }
+        return out == null ? NO_LEADS : out.toArray(new AxisAlignedBB[0]);
+    }
+
+    private static final ResourceLocation HEAD_TEXTURE =new ResourceLocation(TheatricalMod.MOD_ID, "blocks/led/housing_dark");
     private static final double PX = 1D / 16D;
 
     /**
