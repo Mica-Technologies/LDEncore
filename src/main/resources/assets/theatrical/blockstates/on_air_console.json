@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=south,second=false": {
+      "model": "theatrical:radio/on_air_console"
+    },
+    "facing=south,second=true": {
+      "model": "theatrical:radio/on_air_console_right"
+    },
+    "facing=west,second=false": {
+      "model": "theatrical:radio/on_air_console",
+      "y": 90
+    },
+    "facing=west,second=true": {
+      "model": "theatrical:radio/on_air_console_right",
+      "y": 90
+    },
+    "facing=north,second=false": {
+      "model": "theatrical:radio/on_air_console",
+      "y": 180
+    },
+    "facing=north,second=true": {
+      "model": "theatrical:radio/on_air_console_right",
+      "y": 180
+    },
+    "facing=east,second=false": {
+      "model": "theatrical:radio/on_air_console",
+      "y": 270
+    },
+    "facing=east,second=true": {
+      "model": "theatrical:radio/on_air_console_right",
+      "y": 270
+    }
+  }
+}

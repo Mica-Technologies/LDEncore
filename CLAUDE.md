@@ -231,6 +231,22 @@ block/led/, tiles/led/  Fork-authored LED house fixtures (BlockLedFixture base; 
                         fixture's. Track heads' lights carry AIMED=true and are owned only at the
                         aimed path's end; each kind looks past the other's and never removes it.
                         Never place into anything but air (CSM's csm:lightupair coexists).
+radio/ + block/radio/,  Fork-authored radio station. The server owns the station: a playout
+tiles/radio/,           workstation (TileEntityPlayoutWorkstation) keeps a log of catalog track
+client/radio/           indices and an immutable StationProgram (track, start world tick, fade
+                        tick) that every client derives the playback position from. RadioRegistry
+                        is the per-world index of workstations, antennas and players (receivers,
+                        studio monitors); antennas link to the nearest workstation, range grows
+                        with height; receivers tune by frequency. RadioCatalog reads
+                        assets/theatrical/radio/alto_radio.json (regenerate it from the website,
+                        never hand-edit durations). Client: RadioAudioEngine picks the nearest
+                        powered player per station and drives a StationStream each (own
+                        download + JLayer decode thread -> OpenAL buffers, LWJGL2 AL10, volume
+                        computed by hand). It never streams while master or Music volume is 0.
+                        Pair blocks (BlockRadioPair: console sideways, rack/stand mic upwards)
+                        place and remove their second cell themselves; only the main cell has a
+                        tile and drops the item. The doll's head is a FastTESR whose boxes must
+                        match models/block/radio/mule_doll_item.json.
 items/                  TheatricalItems (ItemBlocks + positioner, wrench, ingredients; cog is
                         oredict gearIron); ItemPositioner links to a generic light by NBT
 entity/                 FallingLightEntity (EntityFallingBlock that lands broken)
@@ -284,8 +300,8 @@ fixture registry), `block/`, `tiles/`, `items/`, `network/`, `client/` (renderer
 `artnet/`, `fixtures/`, `compat/top/`, `util/`. See the `1.16.3` branch's `CLAUDE.md` for what
 each of those does upstream, and the plan for the order they are ported in.
 
-**Dependencies today:** artnet4j only, shaded and relocated (`shadowImplementation` in
-`dependencies.gradle`; GPL-3.0, see `NOTICE`). JEI and The One Probe are on the dev classpath via
+**Dependencies today:** artnet4j (GPL-3.0) and JLayer 1.0.1 (LGPL-2.1, the radio's MP3 decoder),
+both shaded and relocated (`shadowImplementation` in `dependencies.gradle`; see `NOTICE`). JEI and The One Probe are on the dev classpath via
 `includeCommonDevEnvMods` for testing. Patchouli and the TOP compat are added in their phases.
 
 ## Conventions & gotchas

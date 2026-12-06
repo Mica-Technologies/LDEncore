@@ -8,7 +8,8 @@
  * CHANGED FROM UPSTREAM: Forge 1.12's annotation config (@Config) replaces ForgeConfigSpec.
  * Upstream split the options into a common and a client file; 1.12 has one file,
  * config/theatrical.cfg, with the same two categories and the same defaults. Fork additions:
- * artnet.defaultListenAddress, fixtures.lightUpdateBudgetMillis and the roomLight category.
+ * artnet.defaultListenAddress, fixtures.lightUpdateBudgetMillis and the roomLight and radio
+ * categories.
  */
 package dev.theatricalmod.theatrical;
 
@@ -57,6 +58,53 @@ public final class TheatricalConfigHandler {
         })
         @Config.RangeInt(min = 0, max = 600)
         public int noSignalSeconds = 3;
+    }
+
+    @Config.Name("radio")
+    @Config.Comment("Radio station: playout workstations, antennas, receivers and studio speakers")
+    public static final Radio RADIO = new Radio();
+
+    public static final class Radio {
+        @Config.Comment({
+                "Client: play station audio at all. Off, every radio is silent on this client, but stations",
+                "still run and other players still hear them."
+        })
+        public boolean playAudio = true;
+
+        @Config.Comment({
+                "Client: where the radio library's MP3 files are fetched from. Empty uses the address in",
+                "the mod's catalog (the Mica Technologies website)."
+        })
+        public String libraryUrl = "";
+
+        @Config.Comment("Client: most megabytes of downloaded tracks kept on disk; the least recently played go first")
+        @Config.RangeInt(min = 16, max = 4096)
+        public int cacheMegabytes = 256;
+
+        @Config.Comment("Client: most stations heard at once. Each one is a download and an MP3 decoder")
+        @Config.RangeInt(min = 1, max = 8)
+        public int maxStations = 2;
+
+        @Config.Comment("How far a radio or studio speaker can be heard at full volume, in blocks")
+        @Config.RangeInt(min = 4, max = 64)
+        public int hearingRange = 20;
+
+        @Config.Comment({
+                "Antenna range at sea level (y 63) and below, in blocks. Each block of height above that",
+                "adds rangePerBlockOfHeight, up to maxRange."
+        })
+        @Config.RangeInt(min = 8, max = 4096)
+        public int baseRange = 64;
+
+        @Config.RangeInt(min = 0, max = 256)
+        public int rangePerBlockOfHeight = 12;
+
+        @Config.RangeInt(min = 8, max = 30000)
+        public int maxRange = 1024;
+
+        @Config.Comment("How far from its playout workstation an antenna picks up the studio feed, in blocks")
+        @Config.RangeInt(min = 4, max = 256)
+        public int studioLinkRange = 48;
     }
 
     private TheatricalConfigHandler() {

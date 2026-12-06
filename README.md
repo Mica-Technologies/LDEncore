@@ -145,6 +145,15 @@ block's state, which on 1.12 had wiped a desk's cues on every redstone pulse. Tr
 power cable carry Forge Energy to the moving heads on them, so one feed powers a whole bar;
 upstream's power cable carried nothing a head could use.
 
+The fork also adds a **working FM radio station**, which upstream never had: a playout
+workstation plays the Alto Radio music library through a log with Auto, hot buttons and a live
+monitor, an FM antenna on a steel mast carries it further the higher it stands, and tabletop radios
+and studio speakers play it, every player hearing the same moment of the same song. Studio
+dressing comes with it (an on-air console with working VU meters and faders, mics, a headset, a
+desktop tower, a rack of blinking gear, joinable studio tables and a mule mascot). The audio is
+streamed by each player's game from the Mica Technologies website and cached; to decode it the jar
+now bundles JLayer (LGPL-2.1), shaded under a relocated package like artnet4j.
+
 **The 1.16.4 baseline (`1.16.3` branch) -- no gameplay changes:**
 
 - **Build system.** Rewritten from ForgeGradle 3 / Gradle 4.9 to ForgeGradle 6 / Gradle 8, because

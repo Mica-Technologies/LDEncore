@@ -17,6 +17,9 @@ import dev.theatricalmod.theatrical.client.gui.container.ContainerArtNetInterfac
 import dev.theatricalmod.theatrical.client.gui.container.ContainerBasicLightingConsole;
 import dev.theatricalmod.theatrical.client.gui.container.ContainerDMXRedstoneInterface;
 import dev.theatricalmod.theatrical.client.gui.container.ContainerLedFixture;
+import dev.theatricalmod.theatrical.client.gui.container.ContainerRadio;
+import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
+import dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioReceiver;
 import dev.theatricalmod.theatrical.client.gui.container.ContainerDimmerRack;
 import dev.theatricalmod.theatrical.client.gui.container.ContainerGenericFixture;
 import dev.theatricalmod.theatrical.client.gui.container.ContainerIntelligentFixture;
@@ -36,6 +39,8 @@ public class TheatricalGuiHandler implements IGuiHandler {
     public static final int GUI_BASIC_LIGHTING_CONSOLE = 4;
     public static final int GUI_DMX_REDSTONE_INTERFACE = 5;
     public static final int GUI_LED_FIXTURE = 6;
+    public static final int GUI_PLAYOUT = 7;
+    public static final int GUI_RADIO_RECEIVER = 8;
 
     @Nullable
     @Override
@@ -59,6 +64,10 @@ public class TheatricalGuiHandler implements IGuiHandler {
                 return new ContainerDMXRedstoneInterface(world, pos);
             case GUI_LED_FIXTURE:
                 return new ContainerLedFixture(world, pos);
+            case GUI_PLAYOUT:
+                return new ContainerRadio<>(world, pos, TileEntityPlayoutWorkstation.class);
+            case GUI_RADIO_RECEIVER:
+                return new ContainerRadio<>(world, pos, TileEntityRadioReceiver.class);
             default:
                 return null;
         }

@@ -16,6 +16,11 @@ dependencies {
     // GPL-3.0, see NOTICE.
     shadowImplementation files('libs/artnet4j-0.6.1.jar')
 
+    // MP3 decoding for the radio station (the client plays the Alto Radio library, which is
+    // served as MP3). Minecraft 1.12 only decodes Ogg Vorbis. Shaded and relocated like
+    // artnet4j; only the client ever loads it. LGPL-2.1, see NOTICE.
+    shadowImplementation 'javazoom:jlayer:1.0.1'
+
     // The One Probe, for the in-world overlay showing a block's power and DMX. Soft
     // dependency: this is the version the dev environment already runs, and it is compile-only
     // and unpublished, so a pack without The One Probe is unaffected. Every reference to its

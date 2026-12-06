@@ -66,6 +66,23 @@ accepts them.
 | **MT100 Truss** | Box truss to hang lights from. Placed along an axis, like a log. Carries Forge Energy to the moving heads hung from it. |
 | **Internally Wired Bar (IWB)** | A lighting bar. Right-click it holding a light to hang the light underneath. Carries Forge Energy to the moving heads hung from it. |
 
+## Radio station
+
+See [Radio station](../guide/radio-station.md).
+
+| Block | What it is |
+|---|---|
+| **Playout Workstation** | A radio station: plays its log of tracks, with Auto, hot buttons and a live monitor. |
+| **FM Broadcast Antenna** | Carries the nearest workstation's station over the air; reaches further the higher it stands. |
+| **Antenna Mast Section** | Steel lattice mast to raise an antenna. |
+| **Tabletop Radio** | Tunes to an FM frequency and plays the station an antenna carries there. |
+| **Studio Monitor Speaker** | Plays the nearest workstation's station directly, within 16 blocks. |
+| **On-Air Console** | A two-block broadcast console with clickable faders and VU meters that follow the music. |
+| **Broadcast Equipment Rack** | A two-block rack of station gear with blinking lights. Decorative. |
+| **Boom-Arm Studio Mic**, **Studio Mic on Stand**, **Studio Headset**, **Office Desktop Tower** | Studio dressing. Decorative. |
+| **Studio Table** | Desk pieces that join into long desks, Ls and Us. |
+| **Rusty the Mule** | A cowboy mule doll whose head follows the nearest player. |
+
 ## Items
 
 | Item | Use |

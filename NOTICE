@@ -24,3 +24,11 @@ https://github.com/cansik/artnet4j; the original library is by Karsten Schmidt)
 is bundled inside the mod jar exactly as upstream Theatrical bundled it. It is
 distributed under the GNU General Public License v3.0 by its authors and is
 not part of the Apache-licensed Theatrical/LDEncore source tree.
+
+JLayer 1.0.1 (javazoom:jlayer, by the JavaZOOM team, http://www.javazoom.net/)
+is bundled inside the mod jar to decode MP3 audio for the radio station. It
+is distributed under the GNU Lesser General Public License v2.1 by its authors
+and is not part of the Apache-licensed source tree. It is bundled unmodified,
+only moved to the package dev.theatricalmod.theatrical.shadow.javazoom; its
+source is available from Maven Central (javazoom:jlayer:1.0.1, sources jar)
+and from the JavaZOOM project.

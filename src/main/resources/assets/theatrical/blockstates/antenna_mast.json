@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "theatrical:radio/antenna_mast"
+    },
+    "facing=west": {
+      "model": "theatrical:radio/antenna_mast",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "theatrical:radio/antenna_mast",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "theatrical:radio/antenna_mast",
+      "y": 270
+    }
+  }
+}

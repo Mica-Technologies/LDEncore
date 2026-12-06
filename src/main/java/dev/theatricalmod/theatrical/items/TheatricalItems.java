@@ -8,7 +8,7 @@
  * CHANGED FROM UPSTREAM: eager static instances registered from RegistryEvent.Register
  * instead of a DeferredRegister; ItemBlock in place of BlockItem; the cog is registered
  * as "gearIron" in the ore dictionary, which is what upstream's forge:gears/iron tag did.
- * Fork additions: the LED fixtures' items.
+ * Fork additions: the LED fixtures' and the radio station's items.
  */
 package dev.theatricalmod.theatrical.items;
 
@@ -61,6 +61,20 @@ public final class TheatricalItems {
     public static final Item LED_SCONCE_LANTERN = blockItem(TheatricalBlocks.LED_SCONCE_LANTERN);
     public static final Item LED_TRACK = blockItem(TheatricalBlocks.LED_TRACK);
     public static final Item LED_TRACK_HEAD = blockItem(TheatricalBlocks.LED_TRACK_HEAD);
+    // Radio station equipment.
+    public static final Item ON_AIR_CONSOLE = blockItem(TheatricalBlocks.ON_AIR_CONSOLE);
+    public static final Item PLAYOUT_WORKSTATION = blockItem(TheatricalBlocks.PLAYOUT_WORKSTATION);
+    public static final Item STUDIO_MIC_BOOM = blockItem(TheatricalBlocks.STUDIO_MIC_BOOM);
+    public static final Item STUDIO_MIC_STAND = blockItem(TheatricalBlocks.STUDIO_MIC_STAND);
+    public static final Item STUDIO_HEADSET = blockItem(TheatricalBlocks.STUDIO_HEADSET);
+    public static final Item STUDIO_MONITOR = blockItem(TheatricalBlocks.STUDIO_MONITOR);
+    public static final Item DESKTOP_TOWER = blockItem(TheatricalBlocks.DESKTOP_TOWER);
+    public static final Item RADIO_RECEIVER = blockItem(TheatricalBlocks.RADIO_RECEIVER);
+    public static final Item EQUIPMENT_RACK = blockItem(TheatricalBlocks.EQUIPMENT_RACK);
+    public static final Item ANTENNA_MAST = blockItem(TheatricalBlocks.ANTENNA_MAST);
+    public static final Item FM_ANTENNA = blockItem(TheatricalBlocks.FM_ANTENNA);
+    public static final Item STUDIO_TABLE = blockItem(TheatricalBlocks.STUDIO_TABLE);
+    public static final Item MULE_DOLL = blockItem(TheatricalBlocks.MULE_DOLL);
 
     /*
      * Useful items

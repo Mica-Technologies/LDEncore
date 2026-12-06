@@ -1,0 +1,398 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "particle": "theatrical:blocks/radio/mule_fur",
+    "fur": "theatrical:blocks/radio/mule_fur",
+    "face": "theatrical:blocks/radio/mule_face",
+    "muzzle": "theatrical:blocks/radio/mule_muzzle",
+    "hat": "theatrical:blocks/radio/mule_hat",
+    "bandana": "theatrical:blocks/radio/mule_bandana",
+    "hoof": "theatrical:blocks/radio/mule_hoof"
+  },
+  "elements": [
+    {
+      "from": [
+        5.5,
+        0,
+        6.5
+      ],
+      "to": [
+        10.5,
+        6,
+        9.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#fur"
+        },
+        "up": {
+          "texture": "#fur"
+        },
+        "north": {
+          "texture": "#fur"
+        },
+        "south": {
+          "texture": "#fur"
+        },
+        "west": {
+          "texture": "#fur"
+        },
+        "east": {
+          "texture": "#fur"
+        }
+      }
+    },
+    {
+      "from": [
+        5.25,
+        5,
+        6.25
+      ],
+      "to": [
+        10.75,
+        6,
+        9.75
+      ],
+      "faces": {
+        "down": {
+          "texture": "#bandana"
+        },
+        "up": {
+          "texture": "#bandana"
+        },
+        "north": {
+          "texture": "#bandana"
+        },
+        "south": {
+          "texture": "#bandana"
+        },
+        "west": {
+          "texture": "#bandana"
+        },
+        "east": {
+          "texture": "#bandana"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        3.5,
+        9.5
+      ],
+      "to": [
+        9,
+        5,
+        9.85
+      ],
+      "faces": {
+        "down": {
+          "texture": "#bandana"
+        },
+        "up": {
+          "texture": "#bandana"
+        },
+        "north": {
+          "texture": "#bandana"
+        },
+        "south": {
+          "texture": "#bandana"
+        },
+        "west": {
+          "texture": "#bandana"
+        },
+        "east": {
+          "texture": "#bandana"
+        }
+      }
+    },
+    {
+      "from": [
+        4.5,
+        1.5,
+        7
+      ],
+      "to": [
+        5.5,
+        5.5,
+        8.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#fur"
+        },
+        "up": {
+          "texture": "#fur"
+        },
+        "north": {
+          "texture": "#fur"
+        },
+        "south": {
+          "texture": "#fur"
+        },
+        "west": {
+          "texture": "#fur"
+        },
+        "east": {
+          "texture": "#fur"
+        }
+      }
+    },
+    {
+      "from": [
+        10.5,
+        1.5,
+        7
+      ],
+      "to": [
+        11.5,
+        5.5,
+        8.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#fur"
+        },
+        "up": {
+          "texture": "#fur"
+        },
+        "north": {
+          "texture": "#fur"
+        },
+        "south": {
+          "texture": "#fur"
+        },
+        "west": {
+          "texture": "#fur"
+        },
+        "east": {
+          "texture": "#fur"
+        }
+      }
+    },
+    {
+      "from": [
+        4.5,
+        0.5,
+        7
+      ],
+      "to": [
+        5.5,
+        1.5,
+        8.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#hoof"
+        },
+        "up": {
+          "texture": "#hoof"
+        },
+        "north": {
+          "texture": "#hoof"
+        },
+        "south": {
+          "texture": "#hoof"
+        },
+        "west": {
+          "texture": "#hoof"
+        },
+        "east": {
+          "texture": "#hoof"
+        }
+      }
+    },
+    {
+      "from": [
+        10.5,
+        0.5,
+        7
+      ],
+      "to": [
+        11.5,
+        1.5,
+        8.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#hoof"
+        },
+        "up": {
+          "texture": "#hoof"
+        },
+        "north": {
+          "texture": "#hoof"
+        },
+        "south": {
+          "texture": "#hoof"
+        },
+        "west": {
+          "texture": "#hoof"
+        },
+        "east": {
+          "texture": "#hoof"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        0,
+        9.5
+      ],
+      "to": [
+        7.5,
+        1.5,
+        12
+      ],
+      "faces": {
+        "down": {
+          "texture": "#fur"
+        },
+        "up": {
+          "texture": "#fur"
+        },
+        "north": {
+          "texture": "#fur"
+        },
+        "south": {
+          "texture": "#fur"
+        },
+        "west": {
+          "texture": "#fur"
+        },
+        "east": {
+          "texture": "#fur"
+        }
+      }
+    },
+    {
+      "from": [
+        8.5,
+        0,
+        9.5
+      ],
+      "to": [
+        10,
+        1.5,
+        12
+      ],
+      "faces": {
+        "down": {
+          "texture": "#fur"
+        },
+        "up": {
+          "texture": "#fur"
+        },
+        "north": {
+          "texture": "#fur"
+        },
+        "south": {
+          "texture": "#fur"
+        },
+        "west": {
+          "texture": "#fur"
+        },
+        "east": {
+          "texture": "#fur"
+        }
+      }
+    },
+    {
+      "from": [
+        6,
+        0,
+        12
+      ],
+      "to": [
+        7.5,
+        1.5,
+        12.75
+      ],
+      "faces": {
+        "down": {
+          "texture": "#hoof"
+        },
+        "up": {
+          "texture": "#hoof"
+        },
+        "north": {
+          "texture": "#hoof"
+        },
+        "south": {
+          "texture": "#hoof"
+        },
+        "west": {
+          "texture": "#hoof"
+        },
+        "east": {
+          "texture": "#hoof"
+        }
+      }
+    },
+    {
+      "from": [
+        8.5,
+        0,
+        12
+      ],
+      "to": [
+        10,
+        1.5,
+        12.75
+      ],
+      "faces": {
+        "down": {
+          "texture": "#hoof"
+        },
+        "up": {
+          "texture": "#hoof"
+        },
+        "north": {
+          "texture": "#hoof"
+        },
+        "south": {
+          "texture": "#hoof"
+        },
+        "west": {
+          "texture": "#hoof"
+        },
+        "east": {
+          "texture": "#hoof"
+        }
+      }
+    },
+    {
+      "from": [
+        7.5,
+        0.5,
+        5.5
+      ],
+      "to": [
+        8.5,
+        3,
+        6.5
+      ],
+      "faces": {
+        "down": {
+          "texture": "#hoof"
+        },
+        "up": {
+          "texture": "#hoof"
+        },
+        "north": {
+          "texture": "#hoof"
+        },
+        "south": {
+          "texture": "#hoof"
+        },
+        "west": {
+          "texture": "#hoof"
+        },
+        "east": {
+          "texture": "#hoof"
+        }
+      }
+    }
+  ]
+}

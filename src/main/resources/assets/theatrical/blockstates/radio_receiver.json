@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "theatrical:radio/radio_receiver"
+    },
+    "facing=west": {
+      "model": "theatrical:radio/radio_receiver",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "theatrical:radio/radio_receiver",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "theatrical:radio/radio_receiver",
+      "y": 270
+    }
+  }
+}

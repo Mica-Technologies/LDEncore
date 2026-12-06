@@ -1,0 +1,253 @@
+{
+  "_comment": "Fork-authored file (LDEncore). The Alto Radio library: the Alto original soundtrack as served by the Mica Technologies website. Durations measured from the files with ffprobe; the server uses them to run the show log, so keep them in step with the files.",
+  "name": "Alto Radio",
+  "baseUrl": "https://micatechnologies.com/audio/alto-radio/",
+  "tracks": [
+    {
+      "title": "11",
+      "file": "alto_11.mp3",
+      "durationMs": 78811,
+      "bonus": false
+    },
+    {
+      "title": "Alto",
+      "file": "alto_alto.mp3",
+      "durationMs": 400065,
+      "bonus": false
+    },
+    {
+      "title": "Before the Storm",
+      "file": "alto_before_the_storm.mp3",
+      "durationMs": 482742,
+      "bonus": false
+    },
+    {
+      "title": "Blocks",
+      "file": "alto_blocks.mp3",
+      "durationMs": 145240,
+      "bonus": false
+    },
+    {
+      "title": "City Hall",
+      "file": "alto_city_hall.mp3",
+      "durationMs": 368352,
+      "bonus": false
+    },
+    {
+      "title": "Code Violation",
+      "file": "alto_code_violation.mp3",
+      "durationMs": 288444,
+      "bonus": false
+    },
+    {
+      "title": "Alto Daytime",
+      "file": "alto_day.mp3",
+      "durationMs": 422217,
+      "bonus": false
+    },
+    {
+      "title": "Downtown Vibes",
+      "file": "alto_downtown_vibes.mp3",
+      "durationMs": 299102,
+      "bonus": false
+    },
+    {
+      "title": "Elwood or Lakewood!?",
+      "file": "alto_elwood_or_lakewood.mp3",
+      "durationMs": 209031,
+      "bonus": false
+    },
+    {
+      "title": "Far Visions",
+      "file": "alto_far_visions.mp3",
+      "durationMs": 107232,
+      "bonus": false
+    },
+    {
+      "title": "Island Settler",
+      "file": "alto_island_settler.mp3",
+      "durationMs": 328960,
+      "bonus": false
+    },
+    {
+      "title": "Just Spawned",
+      "file": "alto_just_spawned.mp3",
+      "durationMs": 215248,
+      "bonus": false
+    },
+    {
+      "title": "Mayor's Ballet",
+      "file": "alto_mayors_ballet.mp3",
+      "durationMs": 148427,
+      "bonus": false
+    },
+    {
+      "title": "National Park Wonders",
+      "file": "alto_national_park_wonders.mp3",
+      "durationMs": 284499,
+      "bonus": false
+    },
+    {
+      "title": "Alto Nighttime",
+      "file": "alto_night.mp3",
+      "durationMs": 207934,
+      "bonus": false
+    },
+    {
+      "title": "Not Gonna Crash",
+      "file": "alto_not_gonna_crash.mp3",
+      "durationMs": 273397,
+      "bonus": false
+    },
+    {
+      "title": "Otter Space 2",
+      "file": "alto_otter_space_2.mp3",
+      "durationMs": 165903,
+      "bonus": false
+    },
+    {
+      "title": "Planning Hard",
+      "file": "alto_planning_hard.mp3",
+      "durationMs": 256417,
+      "bonus": false
+    },
+    {
+      "title": "RinRin's Hypnoic Trance",
+      "file": "alto_rinrins_hypnoic_trance.mp3",
+      "durationMs": 401684,
+      "bonus": false
+    },
+    {
+      "title": "Sabrewolf Dance Instructor",
+      "file": "alto_sabrewolf_dance_instructor.mp3",
+      "durationMs": 412551,
+      "bonus": false
+    },
+    {
+      "title": "Scarcity",
+      "file": "alto_scarcity.mp3",
+      "durationMs": 211095,
+      "bonus": false
+    },
+    {
+      "title": "Skylines",
+      "file": "alto_skylines.mp3",
+      "durationMs": 120058,
+      "bonus": false
+    },
+    {
+      "title": "Stall",
+      "file": "alto_stall.mp3",
+      "durationMs": 345627,
+      "bonus": false
+    },
+    {
+      "title": "Telephone's Song",
+      "file": "alto_telephones_song.mp3",
+      "durationMs": 266057,
+      "bonus": false
+    },
+    {
+      "title": "The Drive",
+      "file": "alto_the_drive.mp3",
+      "durationMs": 192496,
+      "bonus": false
+    },
+    {
+      "title": "Title Theme",
+      "file": "alto_title.mp3",
+      "durationMs": 213185,
+      "bonus": false
+    },
+    {
+      "title": "TPS",
+      "file": "alto_tps.mp3",
+      "durationMs": 378697,
+      "bonus": false
+    },
+    {
+      "title": "Travel the Islands",
+      "file": "alto_travel_the_islands.mp3",
+      "durationMs": 161985,
+      "bonus": false
+    },
+    {
+      "title": "Uptown Vibes",
+      "file": "alto_uptown_vibes.mp3",
+      "durationMs": 251506,
+      "bonus": false
+    },
+    {
+      "title": "Vegas Murdercat",
+      "file": "alto_vegas_murdercat.mp3",
+      "durationMs": 281704,
+      "bonus": false
+    },
+    {
+      "title": "Tribute Mall",
+      "file": "alto_tribute_mall.mp3",
+      "durationMs": 194063,
+      "bonus": false
+    },
+    {
+      "title": "Wait",
+      "file": "alto_wait.mp3",
+      "durationMs": 249730,
+      "bonus": false
+    },
+    {
+      "title": "Wardsmen",
+      "file": "alto_wardsmen.mp3",
+      "durationMs": 351320,
+      "bonus": false
+    },
+    {
+      "title": "Fracturizer",
+      "file": "alto_fracturizer.mp3",
+      "durationMs": 300068,
+      "bonus": true
+    },
+    {
+      "title": "Mitigation",
+      "file": "alto_mitigation.mp3",
+      "durationMs": 424489,
+      "bonus": true
+    },
+    {
+      "title": "Sandboxing",
+      "file": "alto_sandboxing.mp3",
+      "durationMs": 716434,
+      "bonus": true
+    },
+    {
+      "title": "Weird Java Pipe Dreams",
+      "file": "alto_weird_java_pipe_dreams.mp3",
+      "durationMs": 306687,
+      "bonus": true
+    },
+    {
+      "title": "Boonies",
+      "file": "alto_boonies.mp3",
+      "durationMs": 300023,
+      "bonus": true
+    },
+    {
+      "title": "Beaches",
+      "file": "alto_beaches.mp3",
+      "durationMs": 231756,
+      "bonus": true
+    },
+    {
+      "title": "RinRin",
+      "file": "alto_rinrin.mp3",
+      "durationMs": 144079,
+      "bonus": true
+    },
+    {
+      "title": "Blissgreen",
+      "file": "alto_blissgreen.mp3",
+      "durationMs": 157175,
+      "bonus": true
+    }
+  ]
+}

@@ -31,6 +31,25 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
+### Added
+
+- **A working FM radio station.** A Playout Workstation runs a station: a log of tracks from the
+  Alto Radio library played one after another, with Auto, Fade/Stop, Stop After, Go, eight hot
+  buttons, a call sign and a frequency, all on a screen laid out like broadcast playout software,
+  and the same view live on its monitor in the world. An FM Broadcast Antenna within 48 blocks
+  carries it over the air, further the higher it stands (64 blocks at sea level, up to 1024 on a
+  tall mast of Antenna Mast Sections). A new Tabletop Radio tunes to the frequency and plays it;
+  Studio Monitor Speakers play the nearest workstation directly. The server keeps the station's
+  time, and each player's game streams the audio itself, so everyone hears the same point of the
+  same song. Tracks are downloaded on first play and cached (`radio` config section).
+- **Studio dressing:** an On-Air Console two blocks wide with clickable faders and four VU meters
+  that follow the music, a Boom-Arm Studio Mic, a Studio Mic on Stand, a Studio Headset, an Office
+  Desktop Tower, a two-block Broadcast Equipment Rack with blinking gear, and Studio Table pieces
+  that join into long desks, Ls and Us. Plus Rusty the Mule, the studio's cowboy mascot, whose head
+  follows whoever is nearest.
+- **JLayer 1.0.1** (LGPL-2.1) is now bundled in the jar, shaded and relocated like artnet4j, to
+  decode the library's MP3s; see `NOTICE`.
+
 ### Fixed
 
 - **DMX cables now plug into flat fixtures.** A cable's arm ends at the edge of its block, so

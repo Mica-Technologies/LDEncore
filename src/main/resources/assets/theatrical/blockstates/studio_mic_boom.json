@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "theatrical:radio/studio_mic_boom"
+    },
+    "facing=west": {
+      "model": "theatrical:radio/studio_mic_boom",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "theatrical:radio/studio_mic_boom",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "theatrical:radio/studio_mic_boom",
+      "y": 270
+    }
+  }
+}

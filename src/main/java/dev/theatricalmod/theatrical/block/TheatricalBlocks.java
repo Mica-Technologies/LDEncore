@@ -9,7 +9,7 @@
  * instead of a DeferredRegister; the shared block "properties" become the prepare() helper
  * (anvil material, hardness 3, pickaxe). The tile entities register here too, because
  * 1.12 needs them registered by name before any world loads. Fork additions: the LED
- * fixtures and the room light's floor block.
+ * fixtures and the room light's floor block, and the radio station equipment.
  */
 package dev.theatricalmod.theatrical.block;
 
@@ -35,7 +35,14 @@ import dev.theatricalmod.theatrical.block.light.BlockMovingLight;
 import dev.theatricalmod.theatrical.block.light.BlockRoomIlluminator;
 import dev.theatricalmod.theatrical.block.power.BlockDimmerRack;
 import dev.theatricalmod.theatrical.block.power.BlockSocapexDistribution;
+import dev.theatricalmod.theatrical.block.radio.BlockOnAirConsole;
+import dev.theatricalmod.theatrical.block.radio.BlockRadioProp;
+import dev.theatricalmod.theatrical.block.radio.BlockRadioTallProp;
+import dev.theatricalmod.theatrical.block.radio.BlockRadioTileProp;
+import dev.theatricalmod.theatrical.block.radio.BlockStudioTable;
 import dev.theatricalmod.theatrical.block.rigging.BlockIWB;
+import net.minecraft.block.SoundType;
+import net.minecraft.block.material.Material;
 import dev.theatricalmod.theatrical.block.rigging.BlockTruss;
 import dev.theatricalmod.theatrical.block.test.BlockTestDMX;
 import dev.theatricalmod.theatrical.fixtures.TheatricalFixtures;
@@ -94,6 +101,29 @@ public final class TheatricalBlocks {
             px(5, 3, 0, 11, 13, 9), px(5.5, 4, 3.5, 10.5, 10, 8.5)), "led_sconce_lantern");
     public static final BlockLedTrack LED_TRACK = prepare(new BlockLedTrack(), "led_track");
     public static final BlockLedTrackHead LED_TRACK_HEAD = prepare(new BlockLedTrackHead(), "led_track_head");
+    // Fork additions: radio station equipment. Model-space boxes in pixels, front facing south;
+    // they must match models/block/radio/*.json.
+    public static final BlockOnAirConsole ON_AIR_CONSOLE = prepare(new BlockOnAirConsole(), "on_air_console");
+    public static final BlockRadioTileProp PLAYOUT_WORKSTATION = prepare(new BlockRadioTileProp(BlockRadioTileProp.Kind.WORKSTATION,
+            Material.IRON, SoundType.METAL, px(1, 0, 6, 15, 15, 10)), "playout_workstation");
+    public static final BlockRadioProp STUDIO_MIC_BOOM = prepare(new BlockRadioProp(px(3, 0, 1, 13, 16, 15)), "studio_mic_boom");
+    public static final BlockRadioTallProp STUDIO_MIC_STAND = prepare(new BlockRadioTallProp(Material.IRON, SoundType.METAL,
+            px(4, 0, 4, 12, 16, 12), px(5, 0, 4, 11, 11, 14)), "studio_mic_stand");
+    public static final BlockRadioProp STUDIO_HEADSET = prepare(new BlockRadioProp(Material.CLOTH, SoundType.CLOTH,
+            px(3, 0, 4, 13, 4, 12)), "studio_headset");
+    public static final BlockRadioTileProp STUDIO_MONITOR = prepare(new BlockRadioTileProp(BlockRadioTileProp.Kind.MONITOR,
+            Material.WOOD, SoundType.WOOD, px(4, 0, 5, 12, 11, 12)), "studio_monitor");
+    public static final BlockRadioProp DESKTOP_TOWER = prepare(new BlockRadioProp(px(4, 0, 1, 12, 15, 15)), "desktop_tower");
+    public static final BlockRadioTileProp RADIO_RECEIVER = prepare(new BlockRadioTileProp(BlockRadioTileProp.Kind.RECEIVER,
+            Material.WOOD, SoundType.WOOD, px(2, 0, 5, 14, 8, 11)), "radio_receiver");
+    public static final BlockRadioTallProp EQUIPMENT_RACK = prepare(new BlockRadioTallProp(Material.IRON, SoundType.METAL,
+            px(1, 0, 1, 15, 16, 15), px(1, 0, 1, 15, 15, 15)), "equipment_rack");
+    public static final BlockRadioProp ANTENNA_MAST = prepare(new BlockRadioProp(px(3, 0, 3, 13, 16, 13)), "antenna_mast");
+    public static final BlockRadioTileProp FM_ANTENNA = prepare(new BlockRadioTileProp(BlockRadioTileProp.Kind.ANTENNA,
+            Material.IRON, SoundType.METAL, px(2, 0, 2, 14, 16, 14)), "fm_antenna");
+    public static final BlockStudioTable STUDIO_TABLE = prepare(new BlockStudioTable(), "studio_table");
+    public static final BlockRadioTileProp MULE_DOLL = prepare(new BlockRadioTileProp(BlockRadioTileProp.Kind.DOLL,
+            Material.CLOTH, SoundType.CLOTH, px(4, 0, 4, 12, 13, 13)), "mule_doll");
 
     /** Every block, in registration order. The illuminator has no item and no creative tab. */
     public static final Block[] ALL_BLOCKS = {
@@ -101,7 +131,9 @@ public final class TheatricalBlocks {
             ILLUMINATOR, ARTNET_INTERFACE, IWB, TEST_DMX, DIMMER_RACK, SOCAPEX_DISTRIBUTION,
             BASIC_LIGHTING_DESK, DMX_REDSTONE_INTERFACE, ROOM_ILLUMINATOR, LED_STRIP, LED_BATTEN,
             LED_LINEAR_PENDANT, LED_TROFFER, LED_PANEL, LED_DOWNLIGHT, LED_HIGHBAY, SUSPENSION_CABLE,
-            LED_SCONCE_SHELL, LED_SCONCE_VANITY, LED_SCONCE_LANTERN, LED_TRACK, LED_TRACK_HEAD
+            LED_SCONCE_SHELL, LED_SCONCE_VANITY, LED_SCONCE_LANTERN, LED_TRACK, LED_TRACK_HEAD,
+            ON_AIR_CONSOLE, PLAYOUT_WORKSTATION, STUDIO_MIC_BOOM, STUDIO_MIC_STAND, STUDIO_HEADSET, STUDIO_MONITOR,
+            DESKTOP_TOWER, RADIO_RECEIVER, EQUIPMENT_RACK, ANTENNA_MAST, FM_ANTENNA, STUDIO_TABLE, MULE_DOLL
     };
 
     private TheatricalBlocks() {

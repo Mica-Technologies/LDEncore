@@ -29,6 +29,23 @@ These are client-side: each player can set their own.
 |---|---|---|---|
 | `lightBeamOpacity` | `0.4` | 0–1 | How solid the visible beams look. `0` hides the beams entirely (the light they cast stays). |
 
+## `radio`
+
+The [radio station](../guide/radio-station.md). The options marked *client* are each player's
+own; the rest are the server's.
+
+| Option | Default | What it does |
+|---|---|---|
+| `playAudio` | `true` | *Client.* Play station audio at all. Off, every radio is silent for you, but stations keep running and other players still hear them. Audio is also skipped, and nothing downloaded, while your master or Music volume is at zero. |
+| `libraryUrl` | *(empty)* | *Client.* Where the music library's MP3 files are fetched from. Empty uses the address in the mod's catalog. |
+| `cacheMegabytes` | `256` | *Client.* The most megabytes of downloaded tracks kept on disk (16 to 4096), in `theatrical/radio-cache` in the game folder; the least recently played go first. |
+| `maxStations` | `2` | *Client.* The most stations heard at once (1 to 8). Each is a download and an MP3 decoder. |
+| `hearingRange` | `20` | How far a radio or studio speaker can be heard, in blocks (4 to 64). It fades out towards the edge. |
+| `baseRange` | `64` | How far an FM antenna at sea level (y 63) or below reaches, in blocks. |
+| `rangePerBlockOfHeight` | `12` | Blocks of range an antenna gains for every block it stands above y 63. |
+| `maxRange` | `1024` | The farthest any antenna reaches, however high. |
+| `studioLinkRange` | `48` | How far from its playout workstation an antenna picks up the studio feed, in blocks. |
+
 ## `artnet`
 
 | Option | Default | What it does |

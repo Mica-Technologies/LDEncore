@@ -1,0 +1,192 @@
+/*
+ * LDEncore -- Mica Technologies' fork of Theatrical, ported to Forge 1.12.2.
+ *
+ * Fork-authored file, Apache License 2.0.
+ */
+package dev.theatricalmod.theatrical.client.radio;
+
+import dev.theatricalmod.theatrical.TheatricalConfigHandler;
+import dev.theatricalmod.theatrical.TheatricalMod;
+import dev.theatricalmod.theatrical.radio.RadioRegistry;
+import dev.theatricalmod.theatrical.radio.StationProgram;
+import dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioPlayer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.openal.AL;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Plays the radio on this client.
+ *
+ * Once a tick it looks at every radio and studio speaker loaded around the player, and for each
+ * station on air picks the nearest one within hearing range: that is where the station is heard
+ * from. Each station is played once however many radios carry it, so a room full of radios on
+ * the same station costs one download and one decoder, and the closest few stations are played
+ * at all (config {@code radio.maxStations}).
+ *
+ * Loudness is worked out here, not by OpenAL: the radio's own volume, the game's Jukebox/Note
+ * Blocks and master volume, and a straight fall-off to silence at the edge of hearing range.
+ */
+@SideOnly(Side.CLIENT)
+@Mod.EventBusSubscriber(modid = TheatricalMod.MOD_ID, value = Side.CLIENT)
+public final class RadioAudioEngine {
+
+    /** Extra range before a station already playing is dropped, so walking the edge does not stutter it. */
+    private static final double HYSTERESIS = 4D;
+
+    private static final Map<UUID, StationStream> STREAMS = new HashMap<>();
+    private static final Map<UUID, Float> LEVELS = new HashMap<>();
+    private static final java.util.Set<String> FINISHED = new java.util.HashSet<>();
+    private static volatile long worldTime;
+
+    private RadioAudioEngine() {
+    }
+
+    /** How loud a station sounds on this client right now, 0 to about 1; 0 when it is not heard here. */
+    public static float levelOf(@Nullable UUID station) {
+        if (station == null) {
+            return 0F;
+        }
+        Float level = LEVELS.get(station);
+        return level == null ? 0F : level;
+    }
+
+    /** Whether this client is playing that station's audio. */
+    public static boolean isPlaying(@Nullable UUID station) {
+        return station != null && STREAMS.containsKey(station);
+    }
+
+    private static final class Heard {
+        final StationProgram program;
+        final TileEntityRadioPlayer player;
+        final double distanceSq;
+
+        Heard(StationProgram program, TileEntityRadioPlayer player, double distanceSq) {
+            this.program = program;
+            this.player = player;
+            this.distanceSq = distanceSq;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        World world = mc.world;
+        EntityPlayer listener = mc.player;
+        // Nothing to hear with master or music volume at zero: do not download or decode at all. The
+        // consoles' meters fall back to their simulated level.
+        boolean audible = mc.gameSettings.getSoundLevel(SoundCategory.MASTER) > 0F
+                && mc.gameSettings.getSoundLevel(SoundCategory.RECORDS) > 0F;
+        if (world == null || listener == null || !TheatricalConfigHandler.RADIO.playAudio || !audible || !AL.isCreated()) {
+            stopAll();
+            return;
+        }
+        worldTime = world.getTotalWorldTime();
+
+        double range = TheatricalConfigHandler.RADIO.hearingRange;
+        Map<UUID, Heard> heard = new HashMap<>();
+        for (TileEntityRadioPlayer player : RadioRegistry.players(world)) {
+            if (player.isInvalid() || !player.isPowered() || player.getVolume() <= 0) {
+                continue;
+            }
+            StationProgram program = player.getProgram();
+            if (!program.isOnAir()) {
+                continue;
+            }
+            double d = listener.getDistanceSq(player.getPos().getX() + 0.5D, player.getPos().getY() + 0.5D, player.getPos().getZ() + 0.5D);
+            double reach = STREAMS.containsKey(program.stationId) ? range + HYSTERESIS : range;
+            if (d > reach * reach) {
+                continue;
+            }
+            Heard best = heard.get(program.stationId);
+            if (best == null || d < best.distanceSq) {
+                heard.put(program.stationId, new Heard(program, player, d));
+            }
+        }
+
+        // The closest stations, up to the limit.
+        List<Heard> chosen = new ArrayList<>(heard.values());
+        chosen.sort((a, b) -> Double.compare(a.distanceSq, b.distanceSq));
+        int limit = TheatricalConfigHandler.RADIO.maxStations;
+        Map<UUID, Heard> keep = new HashMap<>();
+        for (int i = 0; i < chosen.size() && i < limit; i++) {
+            keep.put(chosen.get(i).program.stationId, chosen.get(i));
+        }
+
+        float categoryVolume = mc.gameSettings.getSoundLevel(SoundCategory.MASTER) * mc.gameSettings.getSoundLevel(SoundCategory.RECORDS);
+        boolean paused = mc.isGamePaused();
+        Iterator<Map.Entry<UUID, StationStream>> it = STREAMS.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, StationStream> entry = it.next();
+            Heard h = keep.get(entry.getKey());
+            if (h == null || !h.program.streamKey().equals(entry.getValue().key) || entry.getValue().isDone()) {
+                if (entry.getValue().isDone()) {
+                    // Played out: do not start it again while the server moves on to the next track.
+                    if (FINISHED.size() > 64) {
+                        FINISHED.clear();
+                    }
+                    FINISHED.add(entry.getValue().key);
+                }
+                entry.getValue().close();
+                it.remove();
+                LEVELS.remove(entry.getKey());
+            }
+        }
+        for (Heard h : keep.values()) {
+            StationStream stream = STREAMS.get(h.program.stationId);
+            if (stream == null && FINISHED.contains(h.program.streamKey())) {
+                continue;
+            }
+            if (stream == null) {
+                stream = new StationStream(h.program, () -> worldTime);
+                STREAMS.put(h.program.stationId, stream);
+            }
+            double distance = Math.sqrt(h.distanceSq);
+            float falloff = (float) Math.max(0D, 1D - distance / (range + HYSTERESIS));
+            float gain = categoryVolume * (h.player.getVolume() / 100F) * falloff * h.program.fadeGain(worldTime);
+            boolean ok = stream.update(h.player.getPos().getX() + 0.5D, h.player.getPos().getY() + 0.5D,
+                    h.player.getPos().getZ() + 0.5D, gain, paused);
+            if (!ok) {
+                stream.close();
+                STREAMS.remove(h.program.stationId);
+                LEVELS.remove(h.program.stationId);
+            } else {
+                LEVELS.put(h.program.stationId, stream.level() * h.program.fadeGain(worldTime));
+            }
+        }
+    }
+
+    private static void stopAll() {
+        if (STREAMS.isEmpty()) {
+            return;
+        }
+        for (StationStream stream : STREAMS.values()) {
+            stream.close();
+        }
+        STREAMS.clear();
+        LEVELS.clear();
+    }
+
+    @SubscribeEvent
+    public static void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        Minecraft.getMinecraft().addScheduledTask(RadioAudioEngine::stopAll);
+    }
+}

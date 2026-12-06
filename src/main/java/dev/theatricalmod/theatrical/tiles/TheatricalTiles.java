@@ -9,7 +9,7 @@
  * (GameRegistry.registerTileEntity) rather than TileEntityTypes tied to blocks. The ids
  * are upstream's. This is also where the fixture types learn which tile they create
  * (FixtureType.setTileFactory), which upstream hard-wired in the enum. Fork addition: the
- * LED fixture tile, "led_fixture".
+ * LED fixture tile, "led_fixture", and the radio station's tiles.
  */
 package dev.theatricalmod.theatrical.tiles;
 
@@ -55,6 +55,13 @@ public final class TheatricalTiles {
         register(TileEntityDMXRedstoneInterface.class, "redstone_interface");
         // Fork addition: every LED house fixture shares one tile.
         register(TileEntityLedFixture.class, "led_fixture");
+        // Fork additions: radio station equipment.
+        register(dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation.class, "playout_workstation");
+        register(dev.theatricalmod.theatrical.tiles.radio.TileEntityOnAirConsole.class, "on_air_console");
+        register(dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioAntenna.class, "fm_antenna");
+        register(dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioReceiver.class, "radio_receiver");
+        register(dev.theatricalmod.theatrical.tiles.radio.TileEntityStudioMonitor.class, "studio_monitor");
+        register(dev.theatricalmod.theatrical.tiles.radio.TileEntityDoll.class, "mule_doll");
 
         FixtureType.INTELLIGENT.setTileFactory(TileEntityIntelligentFixture::new);
         FixtureType.TUNGSTEN.setTileFactory(TileEntityGenericFixture::new);

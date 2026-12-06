@@ -13,7 +13,7 @@
  * models live in client/model/FixtureModels, because 1.12 has no addSpecialModel. The Art-Net
  * polling comes with its phase of the port. An Art-Net socket is closed when the last
  * interface using it is removed or unloaded, and every socket when the player disconnects.
- * Fork additions: the LED fixture renderer and screen.
+ * Fork additions: the LED fixture renderer and screen; the radio station's renderers and screens.
  */
 package dev.theatricalmod.theatrical.client;
 
@@ -81,6 +81,9 @@ public class TheatricalClient extends TheatricalCommon {
         ClientRegistry.bindTileEntitySpecialRenderer(TileEntityIntelligentFixture.class, new TileEntityFixtureRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(TileEntityBasicLightingControl.class, new TileEntityRendererBasicLightingDesk());
         ClientRegistry.bindTileEntitySpecialRenderer(TileEntityLedFixture.class, new TileEntityLedFixtureRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(dev.theatricalmod.theatrical.tiles.radio.TileEntityOnAirConsole.class, new dev.theatricalmod.theatrical.client.tile.TileEntityOnAirConsoleRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation.class, new dev.theatricalmod.theatrical.client.tile.TileEntityPlayoutWorkstationRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(dev.theatricalmod.theatrical.tiles.radio.TileEntityDoll.class, new dev.theatricalmod.theatrical.client.tile.TileEntityDollRenderer());
         RenderingRegistry.registerEntityRenderingHandler(FallingLightEntity.class, FallingLightRenderer::new);
     }
 
@@ -244,6 +247,10 @@ public class TheatricalClient extends TheatricalCommon {
                 return new ScreenDMXRedstoneInterface(new ContainerDMXRedstoneInterface(world, pos));
             case TheatricalGuiHandler.GUI_LED_FIXTURE:
                 return new ScreenLedFixture(new ContainerLedFixture(world, pos));
+            case TheatricalGuiHandler.GUI_PLAYOUT:
+                return new dev.theatricalmod.theatrical.client.gui.screen.ScreenPlayoutWorkstation(new dev.theatricalmod.theatrical.client.gui.container.ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation.class));
+            case TheatricalGuiHandler.GUI_RADIO_RECEIVER:
+                return new dev.theatricalmod.theatrical.client.gui.screen.ScreenRadioReceiver(new dev.theatricalmod.theatrical.client.gui.container.ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioReceiver.class));
             default:
                 return null;
         }

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "theatrical:radio/studio_monitor"
+    },
+    "facing=west": {
+      "model": "theatrical:radio/studio_monitor",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "theatrical:radio/studio_monitor",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "theatrical:radio/studio_monitor",
+      "y": 270
+    }
+  }
+}
