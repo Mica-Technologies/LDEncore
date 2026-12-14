@@ -84,6 +84,9 @@ docs/AGENT-PLANS/
 # Printable checklists generated for a play-test session.
 *-test-plan.pdf
 
+# Scratch that must outlive one session: test-client copies, launch scripts, captures.
+.tmp/
+
 # Secrets
 *.env
 .env.*
