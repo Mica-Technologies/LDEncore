@@ -31,7 +31,23 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- **Station audio plays in busy modpacks.** A radio asked OpenAL for a sound source only when a
+  station came on. In a pack where other mods also play sound through OpenAL directly (vehicle
+  engines, for instance), the few sources left over could all be in use. The radio then either
+  stayed silent while starting a new decoder thread every tick, or, when another thread cleared
+  the error first, went on with a source number that was not its own, which can garble both
+  sounds. The radio now sets its sources aside as soon as the game's sound system starts and reuses
+  them for every track, detects a refused request reliably, never touches a source after the sound
+  system restarts, and waits instead of retrying every tick.
+- **Radio volume no longer counts master volume twice.** The game already applies master volume
+  to everything OpenAL plays; the radio multiplied it in again, so it was quieter than intended
+  whenever master was below 100%.
+- **Bad downloads are not cached as tracks.** A web page, a text error response or a download cut
+  short used to be saved in the radio cache as if it were the MP3, and played back as noise from
+  then on. Downloads are now checked for an audio type, the full length and an MP3 header, and a
+  cached file that is not an MP3 is fetched again.
 
 ## 2026.12.06+1
 

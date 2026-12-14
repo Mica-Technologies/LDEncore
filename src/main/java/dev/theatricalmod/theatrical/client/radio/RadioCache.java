@@ -12,6 +12,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -58,8 +59,13 @@ public final class RadioCache {
         File file = new File(dir(), fileName.replaceAll("[^A-Za-z0-9._-]", "_"));
         synchronized (LOCK) {
             if (file.isFile() && file.length() > 0) {
-                file.setLastModified(System.currentTimeMillis());
-                return file;
+                if (looksLikeMp3(file)) {
+                    file.setLastModified(System.currentTimeMillis());
+                    return file;
+                }
+                // Not audio (an error page saved by an earlier version, or a damaged file): fetch again.
+                TheatricalMod.LOGGER.warn("Radio: {} in the cache is not an MP3; downloading it again", file.getName());
+                file.delete();
             }
             Long failedAt = FAILED.get(url);
             if (failedAt != null && System.currentTimeMillis() - failedAt < RETRY_AFTER_FAILURE_MS) {
@@ -68,6 +74,9 @@ public final class RadioCache {
             File part = new File(file.getPath() + ".part");
             try {
                 download(url, part);
+                if (!looksLikeMp3(part)) {
+                    throw new IOException("not an MP3: " + url);
+                }
                 if (file.exists() && !file.delete()) {
                     throw new IOException("could not replace " + file);
                 }
@@ -95,15 +104,42 @@ public final class RadioCache {
             connection.disconnect();
             throw new IOException("HTTP " + status + " from " + url);
         }
+        // A login page, a proxy's block page or a CDN challenge can all come back as 200.
+        String type = connection.getContentType();
+        if (type != null && type.toLowerCase(java.util.Locale.ROOT).startsWith("text/")) {
+            connection.disconnect();
+            throw new IOException("got " + type + " instead of audio from " + url);
+        }
+        long expected = connection.getContentLengthLong();
+        long written = 0L;
         try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(to)) {
             byte[] buffer = new byte[16384];
             int n;
             while ((n = in.read(buffer)) > 0) {
                 out.write(buffer, 0, n);
+                written += n;
             }
         } finally {
             connection.disconnect();
         }
+        if (expected >= 0 && written != expected) {
+            throw new IOException("download cut short (" + written + " of " + expected + " bytes) from " + url);
+        }
+    }
+
+    /** Whether a file starts the way an MP3 does: an ID3 tag, or an MPEG audio frame header. */
+    static boolean looksLikeMp3(File file) {
+        byte[] head = new byte[3];
+        try (InputStream in = new FileInputStream(file)) {
+            if (in.read(head) != 3) {
+                return false;
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        boolean id3 = head[0] == 'I' && head[1] == 'D' && head[2] == '3';
+        boolean frame = (head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0;
+        return id3 || frame;
     }
 
     /** Deletes the least recently played files until the cache fits, never the one just fetched. */

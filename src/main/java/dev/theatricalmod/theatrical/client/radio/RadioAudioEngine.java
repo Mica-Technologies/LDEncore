@@ -20,7 +20,6 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
-import org.lwjgl.openal.AL;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -40,7 +39,11 @@ import java.util.UUID;
  * at all (config {@code radio.maxStations}).
  *
  * Loudness is worked out here, not by OpenAL: the radio's own volume, the game's Jukebox/Note
- * Blocks and master volume, and a straight fall-off to silence at the edge of hearing range.
+ * Blocks volume, and a straight fall-off to silence at the edge of hearing range. Master volume is
+ * left to the game, which applies it to everything OpenAL plays.
+ *
+ * Each station plays on one of the sources {@link RadioSources} reserved; with none free, a
+ * station waits rather than asking OpenAL for one every tick.
  */
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = TheatricalMod.MOD_ID, value = Side.CLIENT)
@@ -48,10 +51,14 @@ public final class RadioAudioEngine {
 
     /** Extra range before a station already playing is dropped, so walking the edge does not stutter it. */
     private static final double HYSTERESIS = 4D;
+    /** How long a station that failed to play waits before it is tried again, in ticks. */
+    private static final int RETRY_TICKS = 40;
 
     private static final Map<UUID, StationStream> STREAMS = new HashMap<>();
     private static final Map<UUID, Float> LEVELS = new HashMap<>();
     private static final java.util.Set<String> FINISHED = new java.util.HashSet<>();
+    private static final Map<UUID, Long> RETRY_AT = new HashMap<>();
+    private static long ticks;
     private static volatile long worldTime;
 
     private RadioAudioEngine() {
@@ -95,7 +102,9 @@ public final class RadioAudioEngine {
         // consoles' meters fall back to their simulated level.
         boolean audible = mc.gameSettings.getSoundLevel(SoundCategory.MASTER) > 0F
                 && mc.gameSettings.getSoundLevel(SoundCategory.RECORDS) > 0F;
-        if (world == null || listener == null || !TheatricalConfigHandler.RADIO.playAudio || !audible || !AL.isCreated()) {
+        ticks++;
+        boolean ready = RadioSources.refresh(TheatricalConfigHandler.RADIO.maxStations);
+        if (world == null || listener == null || !TheatricalConfigHandler.RADIO.playAudio || !audible || !ready) {
             stopAll();
             return;
         }
@@ -131,7 +140,8 @@ public final class RadioAudioEngine {
             keep.put(chosen.get(i).program.stationId, chosen.get(i));
         }
 
-        float categoryVolume = mc.gameSettings.getSoundLevel(SoundCategory.MASTER) * mc.gameSettings.getSoundLevel(SoundCategory.RECORDS);
+        // Not master: the game sets that as OpenAL's listener gain, which already scales this source.
+        float categoryVolume = mc.gameSettings.getSoundLevel(SoundCategory.RECORDS);
         boolean paused = mc.isGamePaused();
         Iterator<Map.Entry<UUID, StationStream>> it = STREAMS.entrySet().iterator();
         while (it.hasNext()) {
@@ -156,7 +166,16 @@ public final class RadioAudioEngine {
                 continue;
             }
             if (stream == null) {
-                stream = new StationStream(h.program, () -> worldTime);
+                Long retryAt = RETRY_AT.get(h.program.stationId);
+                if (retryAt != null && ticks < retryAt) {
+                    continue;
+                }
+                int source = RadioSources.acquire();
+                if (source < 0) {
+                    continue;
+                }
+                RETRY_AT.remove(h.program.stationId);
+                stream = new StationStream(h.program, () -> worldTime, source);
                 STREAMS.put(h.program.stationId, stream);
             }
             double distance = Math.sqrt(h.distanceSq);
@@ -168,6 +187,7 @@ public final class RadioAudioEngine {
                 stream.close();
                 STREAMS.remove(h.program.stationId);
                 LEVELS.remove(h.program.stationId);
+                RETRY_AT.put(h.program.stationId, ticks + RETRY_TICKS);
             } else {
                 LEVELS.put(h.program.stationId, stream.level() * h.program.fadeGain(worldTime));
             }

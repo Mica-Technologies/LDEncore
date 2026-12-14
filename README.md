@@ -151,8 +151,9 @@ monitor, an FM antenna on a steel mast carries it further the higher it stands, 
 and studio speakers play it, every player hearing the same moment of the same song. Studio
 dressing comes with it (an on-air console with working VU meters and faders, mics, a headset, a
 desktop tower, a rack of blinking gear, joinable studio tables and a mule mascot). The audio is
-streamed by each player's game from the Mica Technologies website and cached; to decode it the jar
-now bundles JLayer (LGPL-2.1), shaded under a relocated package like artnet4j.
+streamed by each player's game from the Mica Technologies website and cached (each game sets a
+few sound channels aside for it at start-up, so other mods' sounds cannot crowd it out); to decode
+it the jar now bundles JLayer (LGPL-2.1), shaded under a relocated package like artnet4j.
 
 **The 1.16.4 baseline (`1.16.3` branch) -- no gameplay changes:**
 

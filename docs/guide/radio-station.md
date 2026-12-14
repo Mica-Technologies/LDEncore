@@ -66,9 +66,13 @@ The monitor on the desk shows the same thing live, readable from a few blocks aw
 
 - Each player's game streams the audio itself, so everyone hears the same song at the same point.
   A player arriving mid-song joins it where it is.
-- Volume follows the **Music** slider (and the master volume), and fades with distance from the
-  radio or speaker; each radio has its own volume too.
-- Audio is skipped, and nothing is downloaded, while your Music or master volume is at zero.
+- Volume follows the **Jukebox/Note Blocks** slider (and the master volume), and fades with
+  distance from the radio or speaker; each radio has its own volume too.
+- Audio is skipped, and nothing is downloaded, while your Jukebox/Note Blocks or master volume is
+  at zero.
+- The radio sets its sound channels aside as soon as the game's sound starts, so it keeps playing
+  among busy traffic and other mods' sounds. If something else has taken every channel first, the
+  log says `Radio: OpenAL has no free sound source` and the radio stays quiet until one frees up.
 - The first play of a track downloads it (a few megabytes); later plays come from the cache.
 - The radio options, including turning station audio off, are in
   [Configuration](../reference/configuration.md#radio).

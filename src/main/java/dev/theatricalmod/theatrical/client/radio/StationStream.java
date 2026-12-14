@@ -37,6 +37,10 @@ import java.util.function.LongSupplier;
  * queue into OpenAL buffers once a tick. Only the client thread makes OpenAL calls; Minecraft's
  * own sound system runs on its own thread against the same context, which OpenAL allows.
  *
+ * The source is one of the radio's reserved ones ({@link RadioSources}), handed back when the
+ * stream closes. It is never touched once the sound system has been restarted under it: OpenAL
+ * reuses source names, so the old name may by then be one of the game's own sources.
+ *
  * Audio is mixed to mono so OpenAL places it in the world: a stereo buffer plays straight into
  * both ears wherever its source is.
  */
@@ -72,13 +76,16 @@ final class StationStream {
     private final Thread decoder;
     private volatile boolean stopped = false;
     private volatile boolean finished = false;
-    private int source = -1;
+    private int source;
+    private final int sourceGeneration;
     private boolean paused = false;
     private ShortBuffer upload = BufferUtils.createShortBuffer(CHUNK_SAMPLES);
 
-    StationStream(StationProgram program, LongSupplier worldTime) {
+    StationStream(StationProgram program, LongSupplier worldTime, int source) {
         this.key = program.streamKey();
         this.program = program;
+        this.source = source;
+        this.sourceGeneration = RadioSources.generation();
         this.decoder = new Thread(() -> decode(worldTime), "LDEncore radio " + program.callSign);
         this.decoder.setDaemon(true);
         this.decoder.setPriority(Thread.NORM_PRIORITY - 1);
@@ -166,28 +173,20 @@ final class StationStream {
 
     /**
      * Client thread, once a tick: hands decoded audio to OpenAL and places and levels the source.
-     * Returns false when the stream can no longer play (OpenAL went away under it).
+     * Returns false when the stream can no longer play (the sound system was restarted under it).
      */
     boolean update(double x, double y, double z, float gain, boolean gamePaused) {
+        if (!ownsSource()) {
+            source = -1;
+            return false;
+        }
         try {
-            if (source < 0) {
-                source = AL10.alGenSources();
-                if (AL10.alGetError() != AL10.AL_NO_ERROR) {
-                    source = -1;
-                    return false;
-                }
-                AL10.alSourcef(source, AL10.AL_ROLLOFF_FACTOR, 0F);
-                AL10.alSourcei(source, AL10.AL_SOURCE_RELATIVE, AL10.AL_FALSE);
-                AL10.alSourcei(source, AL10.AL_LOOPING, AL10.AL_FALSE);
-            } else if (!AL10.alIsSource(source)) {
-                // The sound system was reloaded and took the source with it.
-                source = -1;
-                return false;
-            }
             int processed = AL10.alGetSourcei(source, AL10.AL_BUFFERS_PROCESSED);
             while (processed-- > 0 && !queuedBuffers.isEmpty()) {
                 int buffer = AL10.alSourceUnqueueBuffers(source);
-                AL10.alDeleteBuffers(buffer);
+                if (buffer != 0) {
+                    AL10.alDeleteBuffers(buffer);
+                }
                 queuedBuffers.pollFirst();
                 queuedLevels.pollFirst();
             }
@@ -220,9 +219,6 @@ final class StationStream {
                 AL10.alSourcePlay(source);
                 paused = false;
             }
-            // Clear any error flag so the next stream's checks start clean; a lost source is
-            // caught by alIsSource on the next tick.
-            AL10.alGetError();
             return true;
         } catch (RuntimeException e) {
             TheatricalMod.LOGGER.warn("Radio: OpenAL error on {}: {}", program.callSign, e.toString());
@@ -244,26 +240,33 @@ final class StationStream {
         return finished && chunks.isEmpty() && queuedBuffers.isEmpty();
     }
 
-    /** Client thread: stops the decoder and frees the OpenAL source and buffers. */
+    /** Whether the source is still the one this stream was given, in the sound system it came from. */
+    private boolean ownsSource() {
+        return source >= 0 && sourceGeneration == RadioSources.generation();
+    }
+
+    /**
+     * Client thread: stops the decoder, frees the buffers and hands the source back for the next
+     * stream. The source itself is kept, not deleted, so it cannot be lost to another mod.
+     */
     void close() {
         stopped = true;
         decoder.interrupt();
-        if (source >= 0) {
+        if (ownsSource()) {
             try {
-                if (AL10.alIsSource(source)) {
-                    AL10.alSourceStop(source);
-                    int processed = AL10.alGetSourcei(source, AL10.AL_BUFFERS_PROCESSED);
-                    while (processed-- > 0) {
-                        AL10.alDeleteBuffers(AL10.alSourceUnqueueBuffers(source));
-                    }
-                    AL10.alDeleteSources(source);
+                AL10.alSourceStop(source);
+                // Detaching the queue works in every state, including a source that never started
+                // (stopping one of those leaves its buffers queued and unprocessed).
+                AL10.alSourcei(source, AL10.AL_BUFFER, 0);
+                for (int buffer : queuedBuffers) {
+                    AL10.alDeleteBuffers(buffer);
                 }
+                RadioSources.release(source, sourceGeneration);
             } catch (RuntimeException ignored) {
-                // The context is already gone; there is nothing left to free.
+                // The context went away mid-call; the pool forgets it on the next tick.
             }
-            AL10.alGetError();
-            source = -1;
         }
+        source = -1;
         queuedBuffers.clear();
         queuedLevels.clear();
         chunks.clear();
