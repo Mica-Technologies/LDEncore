@@ -31,6 +31,10 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026.12.06+1
+
 ### Added
 
 - **A working FM radio station.** A Playout Workstation runs a station: a log of tracks from the
