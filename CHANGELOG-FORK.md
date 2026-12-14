@@ -31,6 +31,10 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026.12.14
+
 ### Fixed
 
 - **Station audio plays in packs with a deserialization filter.** The MP3 decoder loads one of its
