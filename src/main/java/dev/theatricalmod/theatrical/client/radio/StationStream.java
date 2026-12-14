@@ -103,6 +103,7 @@ final class StationStream {
             if (stopped) {
                 return;
             }
+            JLayerTables.install();
             try (InputStream in = new BufferedInputStream(new FileInputStream(file), 65536)) {
                 Bitstream bitstream = new Bitstream(in);
                 Decoder mp3 = new Decoder();
@@ -152,7 +153,7 @@ final class StationStream {
                 }
                 bitstream.close();
             }
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             if (!stopped) {
                 TheatricalMod.LOGGER.warn("Radio: could not play {} on {}: {}", track.title, program.callSign, e.toString());
             }

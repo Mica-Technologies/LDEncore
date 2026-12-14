@@ -73,6 +73,8 @@ The monitor on the desk shows the same thing live, readable from a few blocks aw
 - The radio sets its sound channels aside as soon as the game's sound starts, so it keeps playing
   among busy traffic and other mods' sounds. If something else has taken every channel first, the
   log says `Radio: OpenAL has no free sound source` and the radio stays quiet until one frees up.
+- If the meters move but you hear nothing, look in the log for lines starting `Radio:`; they say
+  what stopped the audio (a download, the decoder or the sound channels).
 - The first play of a track downloads it (a few megabytes); later plays come from the cache.
 - The radio options, including turning station audio off, are in
   [Configuration](../reference/configuration.md#radio).

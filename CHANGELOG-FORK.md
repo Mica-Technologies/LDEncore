@@ -33,6 +33,12 @@ branch carries the canonical copy of its own section.
 
 ### Fixed
 
+- **Station audio plays in packs with a deserialization filter.** The MP3 decoder loads one of its
+  tables through Java deserialization the first time it runs. Security mods that filter
+  deserialization, such as PipeBlocker in the Alto pack, refuse it, so every track failed to decode
+  and the station was silent while the meters on the studio equipment still moved. The radio now
+  reads that table itself before the decoder starts. A decoder failure of this kind is also logged
+  as a `Radio: could not play` warning instead of a bare stack trace.
 - **Station audio plays in busy modpacks.** A radio asked OpenAL for a sound source only when a
   station came on. In a pack where other mods also play sound through OpenAL directly (vehicle
   engines, for instance), the few sources left over could all be in use. The radio then either
