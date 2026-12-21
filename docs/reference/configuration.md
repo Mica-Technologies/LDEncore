@@ -41,9 +41,12 @@ own; the rest are the server's.
 | `cacheMegabytes` | `256` | *Client.* The most megabytes of downloaded tracks kept on disk (16 to 4096), in `theatrical/radio-cache` in the game folder; the least recently played go first. |
 | `maxStations` | `2` | *Client.* The most stations heard at once (1 to 8). Each is a download and an MP3 decoder. |
 | `hearingRange` | `20` | How far a radio or studio speaker can be heard, in blocks (4 to 64). It fades out towards the edge. |
-| `baseRange` | `64` | How far an FM antenna at sea level (y 63) or below reaches, in blocks. |
-| `rangePerBlockOfHeight` | `12` | Blocks of range an antenna gains for every block it stands above y 63. |
-| `maxRange` | `1024` | The farthest any antenna reaches, however high. |
+| `baseRange` | `64` | The starting range of a new FM antenna at sea level (y 63) or below, in blocks. After that, each antenna's range is set in its own screen. |
+| `rangePerBlockOfHeight` | `12` | Blocks of starting range a new antenna gains for every block it stands above y 63. |
+| `maxRange` | `1024` | The largest starting range a new antenna gets from its height. |
+| `transmitterRangeLimit` | `16384` | The farthest any antenna can be set to reach, in its screen (16 to 60000). |
+| `liveStreams` | *(empty)* | The live streams every station's Live Events tab offers, one per line as `Name\|address`, for example `NOAA Weather\|https://example.org/stream.mp3`. Only `http` and `https` addresses are used. |
+| `opsMayAddStreams` | `true` | Let operators (level 2) add their own live streams to a station, alongside the list above. |
 | `studioLinkRange` | `48` | How far from its playout workstation an antenna picks up the studio feed, in blocks. |
 
 ## `artnet`

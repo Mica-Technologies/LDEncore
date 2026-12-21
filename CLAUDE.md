@@ -218,7 +218,11 @@ block/led/, tiles/led/  Fork-authored LED house fixtures (BlockLedFixture base; 
                         models/block/led/*.json; BlockSuspensionCable and BlockLedTrack are
                         decorative, no tile; one tile,
                         TileEntityLedFixture): RGB on R/G/B/Dimmer/House channels,
-                        Show/Room/Auto modes, runs of identical neighbours sharing one address
+                        Show/Room/Auto/Redstone modes (saved by ordinal: append new ones; the
+                        moving head reuses the enum but skips Redstone), *_white variants are the
+                        same classes with a white model (withBody sets the texture the renderer
+                        draws), the wrench selects/aims/copies track-head aim in
+                        onItemUseFirst, runs of identical neighbours sharing one address
                         (each segment derives its run index; settings propagate on Save/place),
                         optional pixel mode. Body = baked model rotated by the blockstate; lens =
                         FastTESR (client/tile/TileEntityLedFixtureRenderer), both rotated through
@@ -231,18 +235,30 @@ block/led/, tiles/led/  Fork-authored LED house fixtures (BlockLedFixture base; 
                         fixture's. Track heads' lights carry AIMED=true and are owned only at the
                         aimed path's end; each kind looks past the other's and never removes it.
                         Never place into anything but air (CSM's csm:lightupair coexists).
-radio/ + block/radio/,  Fork-authored radio station. The server owns the station: a playout
-tiles/radio/,           workstation (TileEntityPlayoutWorkstation) keeps a log of catalog track
-client/radio/           indices and an immutable StationProgram (track, start world tick, fade
-                        tick) that every client derives the playback position from. RadioRegistry
-                        is the per-world index of workstations, antennas and players (receivers,
-                        studio monitors); antennas link to the nearest workstation, range grows
-                        with height; receivers tune by frequency. RadioCatalog reads
-                        assets/theatrical/radio/alto_radio.json (regenerate it from the website,
-                        never hand-edit durations). Client: RadioAudioEngine picks the nearest
-                        powered player per station and drives a StationStream each (own
-                        download + JLayer decode thread -> OpenAL buffers, LWJGL2 AL10, volume
-                        computed by hand). It never streams while master or Music volume is 0.
+radio/ + block/radio/,  Fork-authored radio station. The server owns the station, and stations
+tiles/radio/,           and antennas live in RadioWorldData (WorldSavedData, per dimension, ticked
+client/radio/           from TheatricalMod.onWorldTick), NOT in their tiles, so they run and cover
+                        their area while unloaded. RadioStation holds the log (catalog tracks and
+                        timed live streams), cue, Auto, hot buttons and the stream list, and
+                        builds an immutable StationProgram (track or live URL, start world tick,
+                        fade tick) that every client derives the playback position from.
+                        Transmitter (per antenna position) has a range set in its screen, an
+                        optional own frequency and an optional chosen station; coverage is a
+                        distance check in RadioWorldData.receive. The workstation tile is a view:
+                        it holds a station id, takes a legacy tile-saved station over on load,
+                        and forks a fresh id when it is a copy (/clone, paste). RadioRegistry
+                        only indexes loaded consoles and players (receivers, studio monitors).
+                        RadioCatalog reads assets/theatrical/radio/alto_radio.json (regenerate it
+                        from the website, never hand-edit durations). Client: RadioAudioEngine
+                        picks the nearest powered player per station and drives a StationStream
+                        each (own download + decode thread -> OpenAL buffers, LWJGL2 AL10,
+                        volume computed by hand). Tracks decode with JLayer; live streams go
+                        through LiveInput (ICY, .m3u/.pls, HLS with an MPEG-TS demux) and LiveNet
+                        (refuses non-public addresses, redirects included), then JLayer or
+                        AdtsReader + JAAD. It never streams while master or Music volume is 0.
+                        api/radio/PortableRadio is the reflection-only facade other mods'
+                        hand-held radios call; PortableRadios is its client backend, answered by
+                        the server through PortableTunePacket/PortableReceptionPacket.
                         Pair blocks (BlockRadioPair: console sideways, rack/stand mic upwards)
                         place and remove their second cell themselves; only the main cell has a
                         tile and drops the item. The doll's head is a FastTESR whose boxes must
@@ -300,8 +316,9 @@ fixture registry), `block/`, `tiles/`, `items/`, `network/`, `client/` (renderer
 `artnet/`, `fixtures/`, `compat/top/`, `util/`. See the `1.16.3` branch's `CLAUDE.md` for what
 each of those does upstream, and the plan for the order they are ported in.
 
-**Dependencies today:** artnet4j (GPL-3.0) and JLayer 1.0.1 (LGPL-2.1, the radio's MP3 decoder),
-both shaded and relocated (`shadowImplementation` in `dependencies.gradle`; see `NOTICE`). JEI and The One Probe are on the dev classpath via
+**Dependencies today:** artnet4j (GPL-3.0), JLayer 1.0.1 (LGPL-2.1, the radio's MP3 decoder) and
+JAAD 0.8.7 (public domain, the live streams' AAC decoder; its javax.sound service file is excluded
+in `addon.gradle`), all shaded and relocated (`shadowImplementation` in `dependencies.gradle`; see `NOTICE`). JEI and The One Probe are on the dev classpath via
 `includeCommonDevEnvMods` for testing. Patchouli and the TOP compat are added in their phases.
 
 ## Conventions & gotchas

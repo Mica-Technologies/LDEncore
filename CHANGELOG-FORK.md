@@ -31,7 +31,70 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- **Live Events on the Encore AirDeck.** A fourth tab on the playout workstation takes an internet
+  stream on air: Take live puts it on now and keeps it there until Stop, Add to log schedules it
+  for a set length (5 minutes to 4 hours) between songs. Shoutcast/Icecast MP3 and AAC streams,
+  `.m3u`/`.pls` playlists and HLS (`.m3u8`, MPEG-TS or packed AAC segments, unencrypted) all play,
+  and the stream's now-playing text shows on the AirDeck and on radios that display it. The
+  server lists the streams in the new `radio.liveStreams` config option (`Name|address`); with
+  `radio.opsMayAddStreams` on, operators (level 2) can add and remove their own per station. Only
+  `http` and `https` addresses are accepted, and each player's game refuses to connect to a
+  loopback or private-network address, redirects included.
+- **Transmitter screen.** Right-click an FM antenna to set its range, the station it carries
+  (the nearest, as before, or a chosen one) and its frequency. Range is set per antenna, up to the
+  new `radio.transmitterRangeLimit` (16384 blocks by default); the height rule now only sets a new
+  antenna's starting range. Coverage is a simple distance check, so a long range costs no ticks.
+- **One station on several frequencies.** An antenna can broadcast its station on a frequency of
+  its own, so the same programme can be on 92.5 near the studio and 96.5 in another town.
+- **Mixer screen for the on-air console.** Right-click the console to open a full-size mixer with
+  twelve labelled faders (drag or scroll). The faders on the console in the world follow it live,
+  for everyone.
+- **Portable radios from other mods.** `dev.theatricalmod.theatrical.api.radio.PortableRadio` is a
+  small client-side API that a mod with a hand-held radio can call by reflection: tune a radio at
+  a position to a frequency, and LDEncore plays the station there at a strength that falls off
+  with distance from the antenna, and reports the signal, the now-playing text and the frequencies
+  that can be received. Neither mod depends on the other. The server answers at most every few
+  ticks per player, and only for positions near that player.
+- **Redstone mode for LED fixtures.** For a room with no lighting controller: the fixture is an
+  ordinary lamp, lit while it (or any segment of its run) has a redstone signal, dark otherwise,
+  and DMX does not reach it.
+- **White versions of the dark LED fixtures**: Lighting Track, RGB LED Track Light, RGB LED Linear
+  Pendant and RGB LED Lantern Sconce. Craft them with white dye in place of black, or recolour
+  one fixture with a dye in either direction.
+- **Aim many track lights with the wrench.** Right-click track lights to select them (up to 256),
+  then right-click the spot to light and every selected head turns to point at it. Sneak +
+  right-click a head to copy its aim, then right-click other heads to paste it; sneak +
+  right-click anything else to clear. The selection is kept on the wrench.
+
+### Changed
+
+- **Stations and antennas are kept in the world's save data**, not only in their blocks. A radio
+  now keeps its signal when the studio's or the antenna's chunk unloads, and finds it again when it
+  comes back in range, which before could leave a portable or tabletop radio silent until it was
+  retuned. Existing stations and antennas are taken over the first time their block loads; a
+  copied workstation (`/clone`, a structure block, a paste) becomes a new station with the same
+  log, instead of a second view of the original.
+- The on-air console's faders are no longer moved by clicking them in the world; right-click opens
+  the mixer screen instead.
+- The AirDeck's version line reads 1.1.
+
+### Dependencies
+
+- **JAAD 0.8.7** (public domain), the AAC decoder the live streams need, is bundled in the jar
+  under the relocated package `dev.theatricalmod.theatrical.shadow.net.sourceforge.jaad`. Its
+  `javax.sound` service registration is left out, so it does not register itself with Java Sound.
+
+### Files without comment support
+
+All new and fork-authored:
+
+- `assets/theatrical/blockstates/`, `models/block/led/`, `models/item/` and `recipes/` --
+  `led_track_white`, `led_track_head_white`, `led_linear_pendant_white` and
+  `led_sconce_lantern_white`; and the recolouring recipes `<fixture>_dye_white` and
+  `<fixture>_dye_black` for those four fixtures.
+- `assets/theatrical/lang/en_us.lang` -- names of the four white fixtures.
 
 ## 2026.12.14
 

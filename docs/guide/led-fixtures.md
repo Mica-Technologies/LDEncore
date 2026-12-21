@@ -27,6 +27,10 @@ gets its normal lighting back the moment the show stops.
 | **Lighting Track** | Plain ceiling track to run between track lights | Ceiling | |
 | **Suspension Cable** | Aircraft cable to hang any of these lower | Under a ceiling, truss or another cable | |
 
+The dark fixtures (linear pendant, lantern sconce, track light and lighting track) also come in
+**white**. Craft one with white dye where its recipe has black dye, or put a fixture in the grid
+with white or black dye to change its colour.
+
 None of them need power or cabling to work as room lights; DMX cable is only needed for show
 mode.
 
@@ -50,7 +54,17 @@ of the same track, so the track reads as one. A head starts pointed the way you 
 tilted 30 degrees. Aim it from its screen: **Pan&lt;** and **Pan&gt;** turn it 15 degrees at a
 time, **Tilt-** brings it towards straight down and **Tilt+** towards level. Aim takes effect at
 once. In room light, a track light's floor light lands where the head points, not straight down,
-so heads can wash a wall or pick out a display. The track carries no DMX: for show mode, run DMX
+so heads can wash a wall or pick out a display.
+
+**Aiming many heads at once** takes the **Wrench**:
+
+- Right-click track lights with it to select them (again to deselect; up to 256), then right-click
+  the spot they should light. Every selected head within 64 blocks turns to point at it. The
+  selection stays on the wrench, so you can keep re-pointing the same heads.
+- Sneak + right-click a head to copy its aim, then right-click other heads to give them the same
+  aim.
+- Sneak + right-click anything else to clear the selection and the copied aim. With neither, the
+  wrench turns blocks as usual. The track carries no DMX: for show mode, run DMX
 cable to each head (or let heads touch so the signal passes from one to the next).
 
 **Fixtures that stand alone** (troffers, panels, downlights, high-bays, sconces, track lights)
@@ -61,13 +75,14 @@ same address, and they all follow it together.
 
 ## Modes
 
-Right-click a fixture to open its screen. **Mode** cycles through three settings:
+Right-click a fixture to open its screen. **Mode** cycles through four settings:
 
 | Mode | What the fixture does |
 |---|---|
 | **Show** | Colour and brightness come from DMX. The fixture glows, but lights nothing around it. |
 | **Room** | Plain warm white at full brightness. It lights the room, and keeps the floor beneath it bright too (see [Room light](#room-light)). |
 | **Auto** (the default) | Room light while its **House** channel is at 128 or more, while it (or any segment of its run) has a redstone signal, or when no DMX has reached it for 3 seconds. Show otherwise. |
+| **Redstone** | An ordinary switched lamp, for a room with no lighting controller: room light while it (or any segment of its run) has a redstone signal, dark otherwise. DMX does not reach it. |
 
 Auto is what makes a venue run itself:
 

@@ -26,6 +26,7 @@ show stops. See [LED fixtures and room light](../guide/led-fixtures.md).
 | **RGB LED Half-Shell / Vanity / Lantern Sconce** | Wall lights. |
 | **RGB LED Track Light** | A small head on ceiling track, aimed from its screen; its room light lands where it points. |
 | **Lighting Track** | Plain track to run between track lights. Decorative. |
+| **White** pendant, lantern sconce, track light and track | The same fixtures with a white housing. |
 | **Suspension Cable** | Hangs any of the above lower: stack it down from a ceiling or truss and place the fixture under the last one. Decorative; carries nothing. |
 
 Every LED fixture uses five DMX channels (Red, Green, Blue, Dimmer, House), or more for a run in
@@ -88,7 +89,7 @@ See [Radio station](../guide/radio-station.md).
 | Item | Use |
 |---|---|
 | **Remote Light Positioner** | Aims fresnels: link one and it follows you until you let go. See [Rigging](../guide/rigging.md#aiming-a-fresnel). |
-| **Wrench** | Rotates blocks in place. |
+| **Wrench** | Rotates blocks in place, and aims LED track lights, many at once (see [LED fixtures](../guide/led-fixtures.md)). |
 | **Tungsten Bulb**, **LED**, **Electrical Motor**, **Mechanical Cog** | Crafting ingredients. The bulb, and the motor with an LED, also repair broken lights. The cog is also registered as `gearIron` in the ore dictionary. |
 
 ## The light itself

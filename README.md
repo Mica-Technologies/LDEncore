@@ -147,13 +147,24 @@ upstream's power cable carried nothing a head could use.
 
 The fork also adds a **working FM radio station**, which upstream never had: a playout
 workstation plays the Alto Radio music library through a log with Auto, hot buttons and a live
-monitor, an FM antenna on a steel mast carries it further the higher it stands, and tabletop radios
-and studio speakers play it, every player hearing the same moment of the same song. Studio
-dressing comes with it (an on-air console with working VU meters and faders, mics, a headset, a
-desktop tower, a rack of blinking gear, joinable studio tables and a mule mascot). The audio is
-streamed by each player's game from the Mica Technologies website and cached (each game sets a
+monitor, and a Live Events tab takes internet radio and HLS streams (`.m3u8`) on air with their
+now-playing text, from a list the server sets (operators may add their own). FM antennas carry it
+over a range set in each antenna's screen, on their own frequency if wanted, so one station can be
+on several frequencies at once; tabletop radios, studio speakers and other mods' portable radios
+(through a small reflection-only API, with no dependency either way) play it, every player hearing
+the same moment of the same song. Stations and antennas live in the world's save data, so a radio
+keeps its signal when the studio's or the antenna's chunk unloads. Studio dressing comes with it
+(an on-air console whose mixer screen moves its faders, mics, a headset, a desktop tower, a rack of
+blinking gear, joinable studio tables and a mule mascot). The audio is streamed by each player's
+game from the Mica Technologies website or the stream's own server and cached (each game sets a
 few sound channels aside for it at start-up, so other mods' sounds cannot crowd it out); to decode
-it the jar now bundles JLayer (LGPL-2.1), shaded under a relocated package like artnet4j.
+it the jar now bundles JLayer (LGPL-2.1) for MP3 and JAAD (public domain) for AAC, both shaded
+under relocated packages like artnet4j.
+
+The LED fixtures also gain a **Redstone mode** (an ordinary switched lamp for a room with no
+lighting controller), **white versions** of the dark track, track light, linear pendant and lantern
+sconce, and a wrench that **aims many track lights at once**: select the heads, click the spot to
+light, or copy one head's aim and paste it onto others.
 
 **The 1.16.4 baseline (`1.16.3` branch) -- no gameplay changes:**
 
