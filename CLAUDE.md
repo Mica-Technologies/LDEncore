@@ -450,6 +450,11 @@ branch's installs JDK 21 for RetroFuturaGradle. Keep them in step otherwise.
   content.
 - `CHANGELOG-FORK.md` is ours; add entries under the 1.12.2 line's `## Unreleased`. Upstream had
   no changelog.
+- **Before dispatching a full release**, retitle `## Unreleased` to the tag the release will get
+  and start a fresh `## Unreleased` ("Nothing yet.") above it, in a commit pushed with the
+  release. The tag is the UTC date `YYYY.MM.DD`, or `<date>+N` if that date is already tagged
+  (`git ls-remote --tags origin "<date>*"`). Never record the release in a follow-up commit: that
+  needs a second push, which publishes an extra pre-release.
 - No upstream issue/PR references anywhere that gets committed (rule 3).
 
 ## Planning docs
