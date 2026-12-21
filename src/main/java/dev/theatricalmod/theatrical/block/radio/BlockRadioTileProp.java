@@ -41,7 +41,7 @@ public class BlockRadioTileProp extends BlockRadioProp {
         RECEIVER(TileEntityRadioReceiver::new),
         /** A click steps the volume down, wrapping from off to full. */
         MONITOR(TileEntityStudioMonitor::new),
-        /** A click reports what the antenna carries and how far. */
+        /** Opens the transmitter screen: station, frequency, range. */
         ANTENNA(TileEntityRadioAntenna::new),
         /** No interaction; the tile only turns its head. */
         DOLL(TileEntityDoll::new);
@@ -73,6 +73,17 @@ public class BlockRadioTileProp extends BlockRadioProp {
     @Override
     public TileEntity createTileEntity(World world, IBlockState state) {
         return kind.factory.get();
+    }
+
+    @Override
+    public void breakBlock(World world, BlockPos pos, IBlockState state) {
+        TileEntity tile = world.getTileEntity(pos);
+        if (tile instanceof TileEntityPlayoutWorkstation) {
+            ((TileEntityPlayoutWorkstation) tile).onRemoved();
+        } else if (tile instanceof TileEntityRadioAntenna) {
+            ((TileEntityRadioAntenna) tile).onRemoved();
+        }
+        super.breakBlock(world, pos, state);
     }
 
     @Override
@@ -108,17 +119,10 @@ public class BlockRadioTileProp extends BlockRadioProp {
                 break;
             case ANTENNA:
                 if (tile instanceof TileEntityRadioAntenna) {
-                    TileEntityRadioAntenna antenna = (TileEntityRadioAntenna) tile;
-                    TileEntityPlayoutWorkstation station = antenna.getStation();
-                    if (station == null) {
-                        player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
-                                + "No playout workstation within " + dev.theatricalmod.theatrical.TheatricalConfigHandler.RADIO.studioLinkRange
-                                + " blocks to transmit"), true);
-                    } else {
-                        player.sendStatusMessage(new TextComponentString("Transmitting " + station.getCallSign() + " "
-                                + StationProgram.formatFrequency(station.getFrequency()) + " FM, range "
-                                + antenna.getRange() + " blocks"), true);
-                    }
+                    // Fresh settings and station list first, so the screen opens on the current state.
+                    ((TileEntityRadioAntenna) tile).sync();
+                    player.openGui(TheatricalMod.instance, dev.theatricalmod.theatrical.client.gui.TheatricalGuiHandler.GUI_TRANSMITTER,
+                            world, pos.getX(), pos.getY(), pos.getZ());
                 }
                 break;
             default:

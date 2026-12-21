@@ -9,6 +9,7 @@ import dev.theatricalmod.theatrical.block.radio.BlockRadioProp;
 import dev.theatricalmod.theatrical.block.radio.BlockRadioTileProp;
 import dev.theatricalmod.theatrical.client.gui.screen.ScreenPlayoutWorkstation;
 import dev.theatricalmod.theatrical.radio.RadioCatalog;
+import dev.theatricalmod.theatrical.radio.RadioStation;
 import dev.theatricalmod.theatrical.radio.StationProgram;
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
 import net.minecraft.block.state.IBlockState;
@@ -72,28 +73,34 @@ public class TileEntityPlayoutWorkstationRenderer extends TileEntitySpecialRende
         String clock = worldClockShort(world.getWorldTime());
         font.drawString(clock, WIDTH - 2 - font.getStringWidth(clock), 1, 0xFFFFFF);
 
-        RadioCatalog.Track air = RadioCatalog.get().get(te.getAirTrack());
-        if (air == null) {
+        RadioStation station = te.station();
+        StationProgram program = te.getProgram();
+        if (station == null || !program.isOnAir()) {
             font.drawString("OFF AIR", 4, 16, 0xFF8A836A);
         } else {
-            font.drawString(font.trimStringToWidth(air.title, WIDTH - 6), 3, 12, 0xFF1E1E1E);
-            String countdown = ScreenPlayoutWorkstation.countdownFor(te, now);
+            font.drawString(font.trimStringToWidth(program.title(), WIDTH - 6), 3, 12, 0xFF1E1E1E);
+            String countdown = ScreenPlayoutWorkstation.countdownFor(station, now);
             GlStateManager.pushMatrix();
             GlStateManager.translate(WIDTH - 3 - font.getStringWidth(countdown) * 2, 23, 0);
             GlStateManager.scale(2F, 2F, 1F);
             font.drawString(countdown, 0, 0, 0xFF2E7D4F);
             GlStateManager.popMatrix();
-            font.drawString(te.isAuto() ? "AUTO" : "LIVE", 3, 25, te.isAuto() ? 0xFF4B3A8C : 0xFFC0392B);
-            long elapsedMs = Math.max(0L, (now - te.getAirStart()) * 50L);
-            int done = (int) ((WIDTH - 6) * Math.min(1D, elapsedMs / (double) Math.max(1L, air.durationMs)));
-            GlStateManager.disableTexture2D();
-            Gui.drawRect(3, 42, 3 + done, 45, 0xFF3FA65A);
-            Gui.drawRect(3 + done, 42, WIDTH - 3, 45, 0xFFD9534F);
-            GlStateManager.enableTexture2D();
+            boolean live = program.isLive();
+            font.drawString(live ? "STREAM" : station.isAuto() ? "AUTO" : "LIVE", 3, 25,
+                    live || !station.isAuto() ? 0xFFC0392B : 0xFF4B3A8C);
+            long end = station.getAirEnd();
+            if (end > station.getAirStart()) {
+                double fraction = Math.min(1D, (now - station.getAirStart()) / (double) (end - station.getAirStart()));
+                int done = (int) ((WIDTH - 6) * Math.max(0D, fraction));
+                GlStateManager.disableTexture2D();
+                Gui.drawRect(3, 42, 3 + done, 45, 0xFF3FA65A);
+                Gui.drawRect(3 + done, 42, WIDTH - 3, 45, 0xFFD9534F);
+                GlStateManager.enableTexture2D();
+            }
         }
-        RadioCatalog.Track next = RadioCatalog.get().get(te.getCuedTrack());
+        RadioStation.LogItem next = station == null ? null : station.getCuedItem();
         font.drawString("Next:", 3, 52, 0xFF6B6650);
-        font.drawString(next == null ? "-" : font.trimStringToWidth(next.title, WIDTH - 6), 3, 62, 0xFF2B4F2B);
+        font.drawString(next == null ? "-" : font.trimStringToWidth(next.title(), WIDTH - 6), 3, 62, 0xFF2B4F2B);
         font.drawString("Encore AirDeck", 3, 75, 0xFF9C967A);
 
         GlStateManager.depthMask(true);

@@ -19,6 +19,9 @@ import java.util.UUID;
  * every client, so a receiver across town and the studio monitors next to the desk agree on where
  * in the track they are without any per-listener timing.
  *
+ * A program is either a catalog track ({@link #track} at or above 0) or a live stream
+ * ({@link #liveUrl} not empty). A live stream has no position: every listener joins it as it is.
+ *
  * Immutable; a station makes a new one whenever what is on air changes.
  */
 public final class StationProgram {
@@ -26,31 +29,54 @@ public final class StationProgram {
     /** How long Fade/Stop takes to bring a track down, in ticks. */
     public static final long FADE_TICKS = 40L;
 
-    public static final StationProgram OFF_AIR = new StationProgram(null, "", 0, -1, 0L, -1L);
+    public static final StationProgram OFF_AIR = new StationProgram(null, "", 0, -1, 0L, -1L, "", "");
 
     @Nullable
     public final UUID stationId;
     public final String callSign;
     /** In tenths of a megahertz: 1011 is 101.1 FM. */
     public final int frequency;
-    /** The catalog index on air, or -1 when nothing is. */
+    /** The catalog index on air, or -1 when nothing is (or a live stream is). */
     public final int track;
     /** The world tick the track started at; may be before now by any amount. */
     public final long startTick;
     /** The world tick a Fade/Stop began, or -1. */
     public final long fadeTick;
+    /** The live stream's name as the station lists it, or "". */
+    public final String liveName;
+    /** The live stream's address, or "" when the program is not a live stream. */
+    public final String liveUrl;
 
     public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick) {
+        this(stationId, callSign, frequency, track, startTick, fadeTick, "", "");
+    }
+
+    public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick,
+                          String liveName, String liveUrl) {
         this.stationId = stationId;
         this.callSign = callSign == null ? "" : callSign;
         this.frequency = frequency;
         this.track = track;
         this.startTick = startTick;
         this.fadeTick = fadeTick;
+        this.liveName = liveName == null ? "" : liveName;
+        this.liveUrl = liveUrl == null ? "" : liveUrl;
+    }
+
+    /** The same program as sent out on another frequency (a second transmitter). */
+    public StationProgram onFrequency(int otherFrequency) {
+        if (otherFrequency == frequency || stationId == null) {
+            return this;
+        }
+        return new StationProgram(stationId, callSign, otherFrequency, track, startTick, fadeTick, liveName, liveUrl);
+    }
+
+    public boolean isLive() {
+        return !liveUrl.isEmpty();
     }
 
     public boolean isOnAir() {
-        return stationId != null && track >= 0;
+        return stationId != null && (track >= 0 || isLive());
     }
 
     /** How far into the track the station is at this world time, in milliseconds. */
@@ -69,15 +95,27 @@ public final class StationProgram {
 
     /**
      * A key that changes whenever a listener must start again: another station, another track or
-     * another start. A fade alone does not change it.
+     * another start. A fade alone does not change it, and neither does the frequency it arrives on.
      */
     public String streamKey() {
-        return isOnAir() ? stationId + "/" + track + "/" + startTick : "";
+        if (!isOnAir()) {
+            return "";
+        }
+        return isLive() ? stationId + "/live/" + liveUrl + "/" + startTick : stationId + "/" + track + "/" + startTick;
     }
 
     @Nullable
     public RadioCatalog.Track getTrack() {
         return RadioCatalog.get().get(track);
+    }
+
+    /** What a radio's display shows for the program: the track's title or the stream's name. */
+    public String title() {
+        if (isLive()) {
+            return liveName;
+        }
+        RadioCatalog.Track t = getTrack();
+        return t == null ? "" : t.title;
     }
 
     public String frequencyText() {
@@ -86,6 +124,15 @@ public final class StationProgram {
 
     public static String formatFrequency(int tenths) {
         return (tenths / 10) + "." + (tenths % 10);
+    }
+
+    /** Snaps a frequency to the FM channels: odd tenths from 87.9 to 107.9 (the Americas' raster). */
+    public static int snapFrequency(int tenths) {
+        int f = Math.max(RadioStation.MIN_FREQUENCY, Math.min(RadioStation.MAX_FREQUENCY, tenths));
+        if ((f & 1) == 0) {
+            f++;
+        }
+        return Math.min(RadioStation.MAX_FREQUENCY, f);
     }
 
     public NBTTagCompound write() {
@@ -98,6 +145,10 @@ public final class StationProgram {
         tag.setInteger("Track", track);
         tag.setLong("Start", startTick);
         tag.setLong("Fade", fadeTick);
+        if (isLive()) {
+            tag.setString("LiveName", liveName);
+            tag.setString("LiveUrl", liveUrl);
+        }
         return tag;
     }
 
@@ -106,7 +157,8 @@ public final class StationProgram {
             return OFF_AIR;
         }
         return new StationProgram(tag.getUniqueId("Station"), tag.getString("Call"), tag.getInteger("Freq"),
-                tag.getInteger("Track"), tag.getLong("Start"), tag.hasKey("Fade") ? tag.getLong("Fade") : -1L);
+                tag.getInteger("Track"), tag.getLong("Start"), tag.hasKey("Fade") ? tag.getLong("Fade") : -1L,
+                tag.getString("LiveName"), tag.getString("LiveUrl"));
     }
 
     @Override
@@ -120,11 +172,11 @@ public final class StationProgram {
         StationProgram other = (StationProgram) o;
         return frequency == other.frequency && track == other.track && startTick == other.startTick
                 && fadeTick == other.fadeTick && Objects.equals(stationId, other.stationId)
-                && callSign.equals(other.callSign);
+                && callSign.equals(other.callSign) && liveName.equals(other.liveName) && liveUrl.equals(other.liveUrl);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(stationId, callSign, frequency, track, startTick, fadeTick);
+        return Objects.hash(stationId, callSign, frequency, track, startTick, fadeTick, liveUrl);
     }
 }

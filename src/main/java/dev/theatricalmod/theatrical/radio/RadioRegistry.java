@@ -6,7 +6,6 @@
 package dev.theatricalmod.theatrical.radio;
 
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
-import dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioAntenna;
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioPlayer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
@@ -15,30 +14,33 @@ import net.minecraft.world.World;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * The loaded workstations, antennas and players in each world, so a receiver asks "which
- * antennas are on 101.1" of a short list instead of searching the world.
+ * The loaded workstations and players (radios, studio speakers) in each world, so the audio
+ * engine and the console renderer look through a short list instead of searching the world.
  *
  * Tiles join in onLoad and leave when invalidated or unloaded. Both sides keep their own lists
- * (the worlds are different objects); the client's players are what the audio engine plays.
- * Worlds are weak keys, so a world that is gone takes its lists with it.
+ * (the worlds are different objects). Worlds are weak keys, so a world that is gone takes its
+ * lists with it.
+ *
+ * Coverage is not worked out here: stations and transmitters live in {@link RadioWorldData},
+ * which does not depend on anything being loaded. {@link #tune} is the shortcut to it.
  */
 public final class RadioRegistry {
 
-    private static final Map<World, Set<TileEntityPlayoutWorkstation>> STATIONS = new WeakHashMap<>();
-    private static final Map<World, Set<TileEntityRadioAntenna>> ANTENNAS = new WeakHashMap<>();
+    private static final Map<World, Set<TileEntityPlayoutWorkstation>> CONSOLES = new WeakHashMap<>();
     private static final Map<World, Set<TileEntityRadioPlayer>> PLAYERS = new WeakHashMap<>();
 
     private RadioRegistry() {
     }
 
     private static <T extends TileEntity> Set<T> set(Map<World, Set<T>> map, World world) {
-        return map.computeIfAbsent(world, w -> Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+        return map.computeIfAbsent(world, w -> Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
     public static void add(TileEntity tile) {
@@ -47,9 +49,7 @@ public final class RadioRegistry {
             return;
         }
         if (tile instanceof TileEntityPlayoutWorkstation) {
-            set(STATIONS, world).add((TileEntityPlayoutWorkstation) tile);
-        } else if (tile instanceof TileEntityRadioAntenna) {
-            set(ANTENNAS, world).add((TileEntityRadioAntenna) tile);
+            set(CONSOLES, world).add((TileEntityPlayoutWorkstation) tile);
         } else if (tile instanceof TileEntityRadioPlayer) {
             set(PLAYERS, world).add((TileEntityRadioPlayer) tile);
         }
@@ -60,22 +60,11 @@ public final class RadioRegistry {
         if (world == null) {
             return;
         }
-        Set<?> set = tile instanceof TileEntityPlayoutWorkstation ? STATIONS.get(world)
-                : tile instanceof TileEntityRadioAntenna ? ANTENNAS.get(world)
+        Set<?> set = tile instanceof TileEntityPlayoutWorkstation ? CONSOLES.get(world)
                 : tile instanceof TileEntityRadioPlayer ? PLAYERS.get(world) : null;
         if (set != null) {
             set.remove(tile);
         }
-    }
-
-    public static List<TileEntityPlayoutWorkstation> stations(World world) {
-        Set<TileEntityPlayoutWorkstation> set = STATIONS.get(world);
-        return set == null ? Collections.emptyList() : new ArrayList<>(set);
-    }
-
-    public static List<TileEntityRadioAntenna> antennas(World world) {
-        Set<TileEntityRadioAntenna> set = ANTENNAS.get(world);
-        return set == null ? Collections.emptyList() : new ArrayList<>(set);
     }
 
     public static List<TileEntityRadioPlayer> players(World world) {
@@ -83,54 +72,30 @@ public final class RadioRegistry {
         return set == null ? Collections.emptyList() : new ArrayList<>(set);
     }
 
-    /** The nearest loaded workstation within range of a position, or null. */
+    /** The nearest loaded workstation within range of a position, or null. Either side. */
     @Nullable
-    public static TileEntityPlayoutWorkstation nearestStation(World world, BlockPos pos, double range) {
-        Set<TileEntityPlayoutWorkstation> set = STATIONS.get(world);
+    public static TileEntityPlayoutWorkstation nearestConsole(World world, BlockPos pos, double range) {
+        Set<TileEntityPlayoutWorkstation> set = CONSOLES.get(world);
         if (set == null) {
             return null;
         }
         TileEntityPlayoutWorkstation best = null;
         double bestSq = range * range;
-        for (TileEntityPlayoutWorkstation station : set) {
-            if (station.isInvalid()) {
+        for (TileEntityPlayoutWorkstation console : set) {
+            if (console.isInvalid()) {
                 continue;
             }
-            double d = station.getPos().distanceSq(pos);
+            double d = console.getPos().distanceSq(pos);
             if (d <= bestSq) {
                 bestSq = d;
-                best = station;
+                best = console;
             }
         }
         return best;
     }
 
-    /**
-     * The program a receiver at this position hears on this frequency: the on-air station of the
-     * nearest antenna that reaches it, or off-air.
-     */
+    /** Server: what a receiver at this position hears on this frequency. */
     public static StationProgram tune(World world, BlockPos pos, int frequency) {
-        Set<TileEntityRadioAntenna> set = ANTENNAS.get(world);
-        if (set == null) {
-            return StationProgram.OFF_AIR;
-        }
-        StationProgram best = StationProgram.OFF_AIR;
-        double bestSq = Double.MAX_VALUE;
-        for (TileEntityRadioAntenna antenna : set) {
-            if (antenna.isInvalid()) {
-                continue;
-            }
-            StationProgram program = antenna.getCarried();
-            if (program.stationId == null || program.frequency != frequency) {
-                continue;
-            }
-            double range = antenna.getRange();
-            double d = antenna.getPos().distanceSq(pos);
-            if (d <= range * range && d < bestSq) {
-                bestSq = d;
-                best = program;
-            }
-        }
-        return best;
+        return RadioWorldData.get(world).receive(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, frequency).program;
     }
 }

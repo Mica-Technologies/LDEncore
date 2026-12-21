@@ -53,6 +53,8 @@ public final class RadioAudioEngine {
     private static final double HYSTERESIS = 4D;
     /** How long a station that failed to play waits before it is tried again, in ticks. */
     private static final int RETRY_TICKS = 40;
+    /** How long a live stream that dropped or would not connect waits before it is tried again. */
+    private static final int LIVE_RETRY_TICKS = 200;
 
     private static final Map<UUID, StationStream> STREAMS = new HashMap<>();
     private static final Map<UUID, Float> LEVELS = new HashMap<>();
@@ -78,15 +80,39 @@ public final class RadioAudioEngine {
         return station != null && STREAMS.containsKey(station);
     }
 
+    /** The live stream's latest "now playing" text for a station heard here, or "". */
+    public static String streamTitle(@Nullable UUID station) {
+        StationStream stream = station == null ? null : STREAMS.get(station);
+        return stream == null ? "" : stream.streamTitle();
+    }
+
+    /** Where a station is heard from: a radio block, or another mod's portable radio. */
     private static final class Heard {
         final StationProgram program;
-        final TileEntityRadioPlayer player;
+        final double x;
+        final double y;
+        final double z;
+        /** 0..1: the radio's own volume, and for a portable radio its signal. */
+        final float volume;
         final double distanceSq;
+        /** In the listener's own head: no fall-off with distance. */
+        final boolean atListener;
 
-        Heard(StationProgram program, TileEntityRadioPlayer player, double distanceSq) {
+        Heard(StationProgram program, double x, double y, double z, float volume, double distanceSq, boolean atListener) {
             this.program = program;
-            this.player = player;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.volume = volume;
             this.distanceSq = distanceSq;
+            this.atListener = atListener;
+        }
+    }
+
+    private static void offer(Map<UUID, Heard> heard, Heard h) {
+        Heard best = heard.get(h.program.stationId);
+        if (best == null || h.distanceSq < best.distanceSq) {
+            heard.put(h.program.stationId, h);
         }
     }
 
@@ -103,6 +129,7 @@ public final class RadioAudioEngine {
         boolean audible = mc.gameSettings.getSoundLevel(SoundCategory.MASTER) > 0F
                 && mc.gameSettings.getSoundLevel(SoundCategory.RECORDS) > 0F;
         ticks++;
+        PortableRadios.INSTANCE.tick();
         boolean ready = RadioSources.refresh(TheatricalConfigHandler.RADIO.maxStations);
         if (world == null || listener == null || !TheatricalConfigHandler.RADIO.playAudio || !audible || !ready) {
             stopAll();
@@ -120,14 +147,31 @@ public final class RadioAudioEngine {
             if (!program.isOnAir()) {
                 continue;
             }
-            double d = listener.getDistanceSq(player.getPos().getX() + 0.5D, player.getPos().getY() + 0.5D, player.getPos().getZ() + 0.5D);
+            double px = player.getPos().getX() + 0.5D;
+            double py = player.getPos().getY() + 0.5D;
+            double pz = player.getPos().getZ() + 0.5D;
+            double d = listener.getDistanceSq(px, py, pz);
             double reach = STREAMS.containsKey(program.stationId) ? range + HYSTERESIS : range;
             if (d > reach * reach) {
                 continue;
             }
-            Heard best = heard.get(program.stationId);
-            if (best == null || d < best.distanceSq) {
-                heard.put(program.stationId, new Heard(program, player, d));
+            offer(heard, new Heard(program, px, py, pz, player.getVolume() / 100F, d, false));
+        }
+        // Other mods' radios. Weak signal fades the station out over the last fifth of the range.
+        for (PortableRadios.Entry entry : PortableRadios.INSTANCE.entries()) {
+            StationProgram program = entry.program;
+            if (entry.signal <= 0 || entry.volume <= 0F || !program.isOnAir()) {
+                continue;
+            }
+            float volume = entry.volume * Math.min(1F, entry.signal / 20F);
+            if (entry.atListener) {
+                offer(heard, new Heard(program, listener.posX, listener.posY + listener.getEyeHeight(), listener.posZ, volume, 0D, true));
+                continue;
+            }
+            double d = listener.getDistanceSq(entry.x, entry.y, entry.z);
+            double reach = STREAMS.containsKey(program.stationId) ? range + HYSTERESIS : range;
+            if (d <= reach * reach) {
+                offer(heard, new Heard(program, entry.x, entry.y, entry.z, volume, d, false));
             }
         }
 
@@ -148,7 +192,10 @@ public final class RadioAudioEngine {
             Map.Entry<UUID, StationStream> entry = it.next();
             Heard h = keep.get(entry.getKey());
             if (h == null || !h.program.streamKey().equals(entry.getValue().key) || entry.getValue().isDone()) {
-                if (entry.getValue().isDone()) {
+                if (entry.getValue().isDone() && entry.getValue().program.isLive()) {
+                    // A live stream that dropped: try it again in a while rather than give up.
+                    RETRY_AT.put(entry.getKey(), ticks + LIVE_RETRY_TICKS);
+                } else if (entry.getValue().isDone()) {
                     // Played out: do not start it again while the server moves on to the next track.
                     if (FINISHED.size() > 64) {
                         FINISHED.clear();
@@ -179,10 +226,9 @@ public final class RadioAudioEngine {
                 STREAMS.put(h.program.stationId, stream);
             }
             double distance = Math.sqrt(h.distanceSq);
-            float falloff = (float) Math.max(0D, 1D - distance / (range + HYSTERESIS));
-            float gain = categoryVolume * (h.player.getVolume() / 100F) * falloff * h.program.fadeGain(worldTime);
-            boolean ok = stream.update(h.player.getPos().getX() + 0.5D, h.player.getPos().getY() + 0.5D,
-                    h.player.getPos().getZ() + 0.5D, gain, paused);
+            float falloff = h.atListener ? 1F : (float) Math.max(0D, 1D - distance / (range + HYSTERESIS));
+            float gain = categoryVolume * h.volume * falloff * h.program.fadeGain(worldTime);
+            boolean ok = stream.update(h.x, h.y, h.z, gain, paused);
             if (!ok) {
                 stream.close();
                 STREAMS.remove(h.program.stationId);
@@ -207,6 +253,9 @@ public final class RadioAudioEngine {
 
     @SubscribeEvent
     public static void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
-        Minecraft.getMinecraft().addScheduledTask(RadioAudioEngine::stopAll);
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            stopAll();
+            PortableRadios.INSTANCE.clear();
+        });
     }
 }

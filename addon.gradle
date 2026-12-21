@@ -127,3 +127,17 @@ if (project.hasProperty('usesShadowedDependencies') && usesShadowedDependencies.
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Keep shaded libraries' Java Sound plug-ins out of the jar.
+//
+// JAAD (and JLayer) register themselves with javax.sound through META-INF/services. Relocation
+// renames their classes but leaves those files naming the old ones, so any mod that asks
+// AudioSystem for a reader would trip over a provider that cannot be loaded. The radio calls
+// both decoders directly and needs no plug-in.
+// ---------------------------------------------------------------------------
+if (project.hasProperty('usesShadowedDependencies') && usesShadowedDependencies.toBoolean()) {
+    tasks.matching { it.name == 'shadowJar' }.configureEach {
+        exclude 'META-INF/services/javax.sound.sampled.spi.*'
+    }
+}

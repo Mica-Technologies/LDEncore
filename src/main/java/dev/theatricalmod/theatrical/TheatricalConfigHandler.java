@@ -9,7 +9,7 @@
  * Upstream split the options into a common and a client file; 1.12 has one file,
  * config/theatrical.cfg, with the same two categories and the same defaults. Fork additions:
  * artnet.defaultListenAddress, fixtures.lightUpdateBudgetMillis and the roomLight and radio
- * categories.
+ * categories (the radio's transmitter range limit and live-stream list among them).
  */
 package dev.theatricalmod.theatrical;
 
@@ -90,8 +90,9 @@ public final class TheatricalConfigHandler {
         public int hearingRange = 20;
 
         @Config.Comment({
-                "Antenna range at sea level (y 63) and below, in blocks. Each block of height above that",
-                "adds rangePerBlockOfHeight, up to maxRange."
+                "The range a newly placed antenna starts with, before anyone sets it on its screen: this",
+                "many blocks at sea level (y 63) and below, plus rangePerBlockOfHeight for each block of",
+                "height above that, up to maxRange."
         })
         @Config.RangeInt(min = 8, max = 4096)
         public int baseRange = 64;
@@ -99,8 +100,29 @@ public final class TheatricalConfigHandler {
         @Config.RangeInt(min = 0, max = 256)
         public int rangePerBlockOfHeight = 12;
 
+        @Config.Comment("The most range a newly placed antenna starts with, in blocks")
         @Config.RangeInt(min = 8, max = 30000)
         public int maxRange = 1024;
+
+        @Config.Comment({
+                "The most range anyone can set on an antenna's screen, in blocks. Range costs next to",
+                "nothing: a receiver compares its distance to each antenna a couple of times a second."
+        })
+        @Config.RangeInt(min = 16, max = 60000)
+        public int transmitterRangeLimit = 16384;
+
+        @Config.Comment({
+                "Live streams every playout workstation can put on air, one per line as Name|address.",
+                "Listeners' games connect to the address, so list only streams you trust. MP3 and AAC",
+                "streams (Icecast/Shoutcast), .m3u/.pls playlists and HLS (.m3u8) all work."
+        })
+        public String[] liveStreams = new String[0];
+
+        @Config.Comment({
+                "Whether operators (permission level 2) may type in a stream address of their own on a",
+                "workstation, besides the list above. Other players can only pick from the list."
+        })
+        public boolean opsMayAddStreams = true;
 
         @Config.Comment("How far from its playout workstation an antenna picks up the studio feed, in blocks")
         @Config.RangeInt(min = 4, max = 256)

@@ -7,7 +7,8 @@
  *
  * CHANGED FROM UPSTREAM: this is the @SidedProxy base. Upstream's class was a proxy in all
  * but name (its packet handlers took a network Context); those handlers return with the
- * network package. The client override lives in client.TheatricalClient.
+ * network package. The client override lives in client.TheatricalClient. Fork addition: a
+ * no-op hook for the portable-radio coverage replies, which only a client acts on.
  */
 package dev.theatricalmod.theatrical;
 
@@ -71,5 +72,13 @@ public class TheatricalCommon {
     @Nullable
     public Object getClientGuiElement(int id, EntityPlayer player, World world, BlockPos pos) {
         return null;
+    }
+
+    /**
+     * Called on the client when the server answers what reaches other mods' portable radios.
+     * Fork addition; the server has nothing to do.
+     */
+    public void onPortableReception(java.util.List<dev.theatricalmod.theatrical.radio.StationProgram> programs,
+                                    int[] signals, @Nullable int[] scan) {
     }
 }

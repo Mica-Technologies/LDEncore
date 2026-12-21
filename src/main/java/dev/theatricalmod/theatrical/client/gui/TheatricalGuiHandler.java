@@ -41,6 +41,8 @@ public class TheatricalGuiHandler implements IGuiHandler {
     public static final int GUI_LED_FIXTURE = 6;
     public static final int GUI_PLAYOUT = 7;
     public static final int GUI_RADIO_RECEIVER = 8;
+    public static final int GUI_TRANSMITTER = 9;
+    public static final int GUI_MIXER = 10;
 
     @Nullable
     @Override
@@ -68,6 +70,10 @@ public class TheatricalGuiHandler implements IGuiHandler {
                 return new ContainerRadio<>(world, pos, TileEntityPlayoutWorkstation.class);
             case GUI_RADIO_RECEIVER:
                 return new ContainerRadio<>(world, pos, TileEntityRadioReceiver.class);
+            case GUI_TRANSMITTER:
+                return new ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioAntenna.class);
+            case GUI_MIXER:
+                return new ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityOnAirConsole.class);
             default:
                 return null;
         }

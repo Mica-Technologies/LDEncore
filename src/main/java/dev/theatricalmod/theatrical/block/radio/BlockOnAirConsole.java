@@ -20,8 +20,8 @@ import net.minecraft.world.World;
 import javax.annotation.Nullable;
 
 /**
- * A two-block on-air mixing console. Its faders slide when clicked (a click on a fader's slot sets
- * it where the click landed) and its VU meters swing with whatever the nearest playout
+ * A two-block on-air mixing console. A right-click on either half opens its mixer screen, where
+ * the twelve faders are dragged; its VU meters swing with whatever the nearest playout
  * workstation has on air. The faders are for show: the station's level is the station's.
  *
  * The main cell is the operator's left half; the second cell is to their right. Both halves'
@@ -64,22 +64,14 @@ public class BlockOnAirConsole extends BlockRadioPair {
 
     @Override
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player, EnumHand hand, EnumFacing side, float hitX, float hitY, float hitZ) {
-        if (player.isSneaking() || side != EnumFacing.UP) {
-            return false;
-        }
-        // Turn the hit back into the model's own frame (front facing south).
-        double[] model = unrotate(hitX, hitZ, yRotation(state.getValue(FACING)));
-        double x = model[0] * 16D + (state.getValue(SECOND) ? 16D : 0D);
-        double z = model[1] * 16D;
-        int channel = (int) Math.floor((x - STRIP_START) / STRIP_WIDTH);
-        if (channel < 0 || channel >= CHANNELS || z < FADER_UP_Z - 1D || z > FADER_DOWN_Z + 1D) {
+        if (player.isSneaking()) {
             return false;
         }
         if (!world.isRemote) {
-            TileEntity tile = world.getTileEntity(mainPos(state, pos));
-            if (tile instanceof TileEntityOnAirConsole) {
-                double level = (FADER_DOWN_Z - z) / (FADER_DOWN_Z - FADER_UP_Z);
-                ((TileEntityOnAirConsole) tile).setFader(channel, (int) Math.round(Math.max(0D, Math.min(1D, level)) * 100D));
+            BlockPos main = mainPos(state, pos);
+            if (world.getTileEntity(main) instanceof TileEntityOnAirConsole) {
+                player.openGui(dev.theatricalmod.theatrical.TheatricalMod.instance,
+                        dev.theatricalmod.theatrical.client.gui.TheatricalGuiHandler.GUI_MIXER, world, main.getX(), main.getY(), main.getZ());
             }
         }
         return true;

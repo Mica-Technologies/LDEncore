@@ -19,7 +19,8 @@
  *     receiving player's connection with "PLAYER target expects a Player arg". A player still in FML's
  *     handshake is skipped, since the connection cannot carry a mod packet yet;
  *   - fork-added messages take ids from 12 up (desk options, LED fixture settings and aim,
- *     the moving head's room mode, the radio station's playout and receiver screens).
+ *     the moving head's room mode, the radio station's playout, receiver, transmitter and
+ *     mixer screens, and the coverage queries for other mods' portable radios).
  */
 package dev.theatricalmod.theatrical.network;
 
@@ -67,6 +68,10 @@ public final class TheatricalNetworkHandler {
         MAIN.registerMessage(AimLedFixturePacket.Handler.class, AimLedFixturePacket.class, 15, Side.SERVER);
         MAIN.registerMessage(StationActionPacket.Handler.class, StationActionPacket.class, 16, Side.SERVER);
         MAIN.registerMessage(RadioReceiverPacket.Handler.class, RadioReceiverPacket.class, 17, Side.SERVER);
+        MAIN.registerMessage(TransmitterPacket.Handler.class, TransmitterPacket.class, 18, Side.SERVER);
+        MAIN.registerMessage(ConsoleFaderPacket.Handler.class, ConsoleFaderPacket.class, 19, Side.SERVER);
+        MAIN.registerMessage(PortableTunePacket.Handler.class, PortableTunePacket.class, 20, Side.SERVER);
+        MAIN.registerMessage(PortableReceptionPacket.Handler.class, PortableReceptionPacket.class, 21, Side.CLIENT);
     }
 
     /**

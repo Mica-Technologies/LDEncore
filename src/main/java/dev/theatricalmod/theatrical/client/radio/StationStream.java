@@ -76,6 +76,8 @@ final class StationStream {
     private final Thread decoder;
     private volatile boolean stopped = false;
     private volatile boolean finished = false;
+    @javax.annotation.Nullable
+    private volatile LiveInput live;
     private int source;
     private final int sourceGeneration;
     private boolean paused = false;
@@ -92,74 +94,188 @@ final class StationStream {
         this.decoder.start();
     }
 
-    private void decode(LongSupplier worldTime) {
-        RadioCatalog.Track track = program.getTrack();
-        if (track == null) {
-            finished = true;
-            return;
-        }
-        try {
-            File file = RadioCache.fetch(RadioCatalog.get().urlFor(track), track.file);
-            if (stopped) {
-                return;
+    /** Mixes decoded PCM to mono and hands it over in chunks. Decoder thread only. */
+    private final class Mono {
+        private short[] out = new short[CHUNK_SAMPLES];
+        private int filled = 0;
+        private int rate = 44100;
+        private double sumSquares = 0D;
+
+        /** False once the stream has been stopped. */
+        boolean add(int sample, int sampleRate) throws InterruptedException {
+            if (sampleRate != rate && filled > 0 && !flush()) {
+                return false;
             }
-            JLayerTables.install();
-            try (InputStream in = new BufferedInputStream(new FileInputStream(file), 65536)) {
-                Bitstream bitstream = new Bitstream(in);
-                Decoder mp3 = new Decoder();
-                // Join the station where it is now, worked out after the download, not before.
-                long skipMs = program.positionMs(worldTime.getAsLong(), 0F);
-                double skipped = 0D;
-                Header header;
-                while (!stopped && skipped < skipMs && (header = bitstream.readFrame()) != null) {
-                    skipped += header.ms_per_frame();
-                    bitstream.closeFrame();
-                }
-                short[] out = new short[CHUNK_SAMPLES];
-                int filled = 0;
-                int rate = 44100;
-                double sumSquares = 0D;
-                while (!stopped && (header = bitstream.readFrame()) != null) {
-                    SampleBuffer decoded;
-                    try {
-                        decoded = (SampleBuffer) mp3.decodeFrame(header, bitstream);
-                    } catch (Exception e) {
-                        // A damaged frame: skip it rather than end the track.
-                        bitstream.closeFrame();
-                        continue;
-                    }
-                    rate = decoded.getSampleFrequency();
-                    int channels = decoded.getChannelCount();
-                    short[] pcm = decoded.getBuffer();
-                    int length = decoded.getBufferLength();
-                    for (int i = 0; i + channels - 1 < length; i += channels) {
-                        int mono = channels == 2 ? (pcm[i] + pcm[i + 1]) / 2 : pcm[i];
-                        out[filled++] = (short) mono;
-                        sumSquares += (double) mono * mono;
-                        if (filled == CHUNK_SAMPLES) {
-                            float level = (float) Math.sqrt(sumSquares / filled) / 32768F;
-                            if (!offer(new Chunk(out, filled, rate, level))) {
-                                return;
-                            }
-                            out = new short[CHUNK_SAMPLES];
-                            filled = 0;
-                            sumSquares = 0D;
-                        }
-                    }
-                    bitstream.closeFrame();
-                }
-                if (filled > 0 && !stopped) {
-                    offer(new Chunk(out, filled, rate, (float) Math.sqrt(sumSquares / filled) / 32768F));
-                }
-                bitstream.close();
+            rate = sampleRate;
+            out[filled++] = (short) sample;
+            sumSquares += (double) sample * sample;
+            return filled < CHUNK_SAMPLES || flush();
+        }
+
+        boolean flush() throws InterruptedException {
+            if (filled == 0) {
+                return !stopped;
+            }
+            float level = (float) Math.sqrt(sumSquares / filled) / 32768F;
+            boolean ok = offer(new Chunk(out, filled, rate, level));
+            out = new short[CHUNK_SAMPLES];
+            filled = 0;
+            sumSquares = 0D;
+            return ok;
+        }
+    }
+
+    private void decode(LongSupplier worldTime) {
+        try {
+            if (program.isLive()) {
+                decodeLive();
+            } else {
+                decodeTrack(worldTime);
             }
         } catch (Exception | LinkageError e) {
             if (!stopped) {
-                TheatricalMod.LOGGER.warn("Radio: could not play {} on {}: {}", track.title, program.callSign, e.toString());
+                TheatricalMod.LOGGER.warn("Radio: could not play {} on {}: {}", program.title(), program.callSign, e.toString());
             }
         } finally {
             finished = true;
         }
+    }
+
+    private void decodeTrack(LongSupplier worldTime) throws Exception {
+        RadioCatalog.Track track = program.getTrack();
+        if (track == null) {
+            return;
+        }
+        File file = RadioCache.fetch(RadioCatalog.get().urlFor(track), track.file);
+        if (stopped) {
+            return;
+        }
+        try (InputStream in = new BufferedInputStream(new FileInputStream(file), 65536)) {
+            // Join the station where it is now, worked out after the download, not before.
+            decodeMp3(in, program.positionMs(worldTime.getAsLong(), 0F));
+        }
+    }
+
+    /** A live stream: no position to join at, and it ends only when the station leaves it. */
+    private void decodeLive() throws Exception {
+        LiveInput input = LiveInput.open(program.liveUrl, () -> stopped);
+        live = input;
+        try {
+            BufferedInputStream in = new BufferedInputStream(input.audio, 65536);
+            if (isAdts(in)) {
+                decodeAac(in);
+            } else {
+                decodeMp3(in, 0L);
+            }
+        } finally {
+            input.close();
+        }
+    }
+
+    /** Whether the stream's first audio frame is AAC in ADTS framing (else it is taken as MP3). */
+    private static boolean isAdts(BufferedInputStream in) throws java.io.IOException {
+        in.mark(65536);
+        try {
+            // HLS packed-audio segments open with an ID3 tag (the segment's timestamp); step over
+            // it by its own size, so nothing inside it can be taken for a frame header.
+            byte[] id3 = new byte[10];
+            int read = 0;
+            int got = in.read(id3, 0, 10);
+            if (got == 10 && id3[0] == 'I' && id3[1] == 'D' && id3[2] == '3') {
+                int size = ((id3[6] & 0x7F) << 21) | ((id3[7] & 0x7F) << 14) | ((id3[8] & 0x7F) << 7) | (id3[9] & 0x7F);
+                if (size > 60000) {
+                    return false;
+                }
+                read = 10 + (int) in.skip(size);
+            } else {
+                in.reset();
+                in.mark(65536);
+            }
+            int b0 = in.read();
+            read++;
+            while (b0 >= 0 && read < 65000) {
+                int b1 = in.read();
+                read++;
+                if (b1 < 0) {
+                    return false;
+                }
+                if (b0 == 0xFF && (b1 & 0xE0) == 0xE0) {
+                    // Layer bits 00 are ADTS; anything else is an MPEG audio frame.
+                    return (b1 & 0x06) == 0;
+                }
+                b0 = b1;
+            }
+            return false;
+        } finally {
+            in.reset();
+        }
+    }
+
+    private void decodeMp3(InputStream in, long skipMs) throws Exception {
+        JLayerTables.install();
+        Bitstream bitstream = new Bitstream(in);
+        Decoder mp3 = new Decoder();
+        double skipped = 0D;
+        Header header;
+        while (!stopped && skipped < skipMs && (header = bitstream.readFrame()) != null) {
+            skipped += header.ms_per_frame();
+            bitstream.closeFrame();
+        }
+        Mono mono = new Mono();
+        while (!stopped && (header = bitstream.readFrame()) != null) {
+            SampleBuffer decoded;
+            try {
+                decoded = (SampleBuffer) mp3.decodeFrame(header, bitstream);
+            } catch (Exception e) {
+                // A damaged frame: skip it rather than end the track.
+                bitstream.closeFrame();
+                continue;
+            }
+            int rate = decoded.getSampleFrequency();
+            int channels = decoded.getChannelCount();
+            short[] pcm = decoded.getBuffer();
+            int length = decoded.getBufferLength();
+            for (int i = 0; i + channels - 1 < length; i += channels) {
+                if (!mono.add(channels == 2 ? (pcm[i] + pcm[i + 1]) / 2 : pcm[i], rate)) {
+                    return;
+                }
+            }
+            bitstream.closeFrame();
+        }
+        if (!stopped) {
+            mono.flush();
+        }
+        bitstream.close();
+    }
+
+    private void decodeAac(InputStream in) throws Exception {
+        AdtsReader reader = new AdtsReader(in);
+        Mono mono = new Mono();
+        byte[] pcm;
+        while (!stopped && (pcm = reader.next()) != null) {
+            int channels = reader.channels;
+            int frameBytes = 2 * channels;
+            for (int i = 0; i + frameBytes - 1 < pcm.length; i += frameBytes) {
+                int left = (short) ((pcm[i] & 0xFF) | (pcm[i + 1] << 8));
+                int sample = left;
+                if (channels >= 2) {
+                    int right = (short) ((pcm[i + 2] & 0xFF) | (pcm[i + 3] << 8));
+                    sample = (left + right) / 2;
+                }
+                if (!mono.add(sample, reader.rate)) {
+                    return;
+                }
+            }
+        }
+        if (!stopped) {
+            mono.flush();
+        }
+    }
+
+    /** The live stream's "now playing" text, or "" (a track, or a stream that sends none). */
+    String streamTitle() {
+        LiveInput input = live;
+        return input == null ? "" : input.title;
     }
 
     /** Waits for room in the queue; false if the stream was stopped meanwhile. */
@@ -253,6 +369,11 @@ final class StationStream {
     void close() {
         stopped = true;
         decoder.interrupt();
+        LiveInput input = live;
+        if (input != null) {
+            // Unblocks a decoder waiting on the network.
+            input.close();
+        }
         if (ownsSource()) {
             try {
                 AL10.alSourceStop(source);

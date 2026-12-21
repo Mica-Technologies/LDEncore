@@ -5,7 +5,8 @@
  */
 package dev.theatricalmod.theatrical.tiles.radio;
 
-import dev.theatricalmod.theatrical.radio.RadioRegistry;
+import dev.theatricalmod.theatrical.radio.RadioStation;
+import dev.theatricalmod.theatrical.radio.RadioWorldData;
 import dev.theatricalmod.theatrical.radio.StationProgram;
 
 /**
@@ -19,7 +20,7 @@ public class TileEntityStudioMonitor extends TileEntityRadioPlayer {
 
     @Override
     protected StationProgram resolve() {
-        TileEntityPlayoutWorkstation station = RadioRegistry.nearestStation(world, pos, STUDIO_RANGE);
+        RadioStation station = RadioWorldData.get(world).nearestStation(pos, STUDIO_RANGE);
         return station == null ? StationProgram.OFF_AIR : station.getProgram();
     }
 }

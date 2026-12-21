@@ -17,7 +17,8 @@
  *   - the creative tab is labelled LDEncore (see the lang file), the mod's own name;
  *   - the Art-Net manager, network channel and The One Probe IMC arrive with their phases.
  *   - fork additions: the /encore command is registered on server start, and the world tick
- *     drains the budgeted illuminator light writes (IlluminatorQueue).
+ *     drains the budgeted illuminator light writes (IlluminatorQueue) and ticks the world's
+ *     radio stations and transmitters (RadioWorldData).
  */
 package dev.theatricalmod.theatrical;
 
@@ -191,6 +192,8 @@ public class TheatricalMod {
             }
         }
         IlluminatorQueue.drain(world);
+        // Stations play on and transmitters cover their area whatever is loaded.
+        dev.theatricalmod.theatrical.radio.RadioWorldData.get(world).tick(world);
     }
 
     /** Flags both world networks for a re-walk on the next tick. Server worlds only. */

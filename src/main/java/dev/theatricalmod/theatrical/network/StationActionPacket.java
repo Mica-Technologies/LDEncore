@@ -5,9 +5,15 @@
  */
 package dev.theatricalmod.theatrical.network;
 
+import dev.theatricalmod.theatrical.TheatricalConfigHandler;
+import dev.theatricalmod.theatrical.radio.LiveStreams;
+import dev.theatricalmod.theatrical.radio.RadioStation;
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -16,10 +22,21 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 /** Client -> server: an operator action on a playout workstation's screen. */
 public class StationActionPacket implements IMessage {
 
+    /** Append new actions at the end: the ordinal is what travels. */
     public enum Action {
         GO, FADE_STOP, TOGGLE_AUTO, TOGGLE_STOP_AFTER, FIRE_HOT, SET_HOT, LOG_ADD, LOG_REMOVE, LOG_UP, LOG_DOWN,
-        LOG_CUE, LOG_CLEAR, LOG_FILL, LOG_SHUFFLE, SET_CALL_SIGN, SET_FREQUENCY
+        LOG_CUE, LOG_CLEAR, LOG_FILL, LOG_SHUFFLE, SET_CALL_SIGN, SET_FREQUENCY,
+        /** a = live source index: on air until Go or Fade/Stop. */
+        LIVE_TAKE,
+        /** a = live source index, b = minutes: into the log. */
+        LIVE_LOG,
+        /** text = name + '|' + address; operators only. */
+        LIVE_ADD,
+        /** a = index among the station's own (not the server's) streams; operators only. */
+        LIVE_REMOVE
     }
+
+    private static final int MAX_TEXT = LiveStreams.MAX_NAME + 1 + LiveStreams.MAX_URL;
 
     private BlockPos pos;
     private int action;
@@ -53,8 +70,8 @@ public class StationActionPacket implements IMessage {
         a = buf.readInt();
         b = buf.readInt();
         text = ByteBufUtils.readUTF8String(buf);
-        if (text.length() > 32) {
-            text = text.substring(0, 32);
+        if (text.length() > MAX_TEXT) {
+            text = text.substring(0, MAX_TEXT);
         }
     }
 
@@ -77,61 +94,105 @@ public class StationActionPacket implements IMessage {
                 if (tile == null || message.action < 0 || message.action >= actions.length) {
                     return;
                 }
-                // Every index is range-checked by the tile itself.
-                switch (actions[message.action]) {
-                    case GO:
-                        tile.go();
-                        break;
-                    case FADE_STOP:
-                        tile.fadeStop();
-                        break;
-                    case TOGGLE_AUTO:
-                        tile.toggleAuto();
-                        break;
-                    case TOGGLE_STOP_AFTER:
-                        tile.toggleStopAfter();
-                        break;
-                    case FIRE_HOT:
-                        tile.fireHot(message.a);
-                        break;
-                    case SET_HOT:
-                        tile.setHot(message.a, message.b);
-                        break;
-                    case LOG_ADD:
-                        tile.addToLog(message.a);
-                        break;
-                    case LOG_REMOVE:
-                        tile.removeFromLog(message.a);
-                        break;
-                    case LOG_UP:
-                        tile.moveInLog(message.a, -1);
-                        break;
-                    case LOG_DOWN:
-                        tile.moveInLog(message.a, 1);
-                        break;
-                    case LOG_CUE:
-                        tile.setCue(message.a);
-                        break;
-                    case LOG_CLEAR:
-                        tile.clearLog();
-                        break;
-                    case LOG_FILL:
-                        tile.fillLog(false);
-                        break;
-                    case LOG_SHUFFLE:
-                        tile.fillLog(true);
-                        break;
-                    case SET_CALL_SIGN:
-                        tile.setCallSign(message.text);
-                        break;
-                    case SET_FREQUENCY:
-                        tile.setFrequency(message.a);
-                        break;
-                    default:
-                        break;
+                EntityPlayerMP player = ctx.getServerHandler().player;
+                long now = tile.now();
+                Action action = actions[message.action];
+                if ((action == Action.LIVE_ADD || action == Action.LIVE_REMOVE) && !mayEditStreams(player)) {
+                    player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
+                            + "Only operators can add or remove stream addresses here"), true);
+                    return;
                 }
+                // Every index is range-checked by the station itself.
+                tile.act(station -> {
+                    switch (action) {
+                        case GO:
+                            station.go(now);
+                            break;
+                        case FADE_STOP:
+                            station.fadeStop(now);
+                            break;
+                        case TOGGLE_AUTO:
+                            station.toggleAuto();
+                            break;
+                        case TOGGLE_STOP_AFTER:
+                            station.toggleStopAfter();
+                            break;
+                        case FIRE_HOT:
+                            station.fireHot(message.a, now);
+                            break;
+                        case SET_HOT:
+                            station.setHot(message.a, message.b);
+                            break;
+                        case LOG_ADD:
+                            station.addToLog(message.a);
+                            break;
+                        case LOG_REMOVE:
+                            station.removeFromLog(message.a);
+                            break;
+                        case LOG_UP:
+                            station.moveInLog(message.a, -1);
+                            break;
+                        case LOG_DOWN:
+                            station.moveInLog(message.a, 1);
+                            break;
+                        case LOG_CUE:
+                            station.setCue(message.a);
+                            break;
+                        case LOG_CLEAR:
+                            station.clearLog();
+                            break;
+                        case LOG_FILL:
+                            station.fillLog(false, now);
+                            break;
+                        case LOG_SHUFFLE:
+                            station.fillLog(true, now);
+                            break;
+                        case SET_CALL_SIGN:
+                            station.setCallSign(message.text);
+                            break;
+                        case SET_FREQUENCY:
+                            station.setFrequency(message.a);
+                            break;
+                        case LIVE_TAKE: {
+                            RadioStation.LiveSource source = LiveStreams.at(LiveStreams.presets(), station, message.a);
+                            if (source != null) {
+                                station.takeLive(source, now);
+                            }
+                            break;
+                        }
+                        case LIVE_LOG: {
+                            RadioStation.LiveSource source = LiveStreams.at(LiveStreams.presets(), station, message.a);
+                            if (source != null) {
+                                station.addLiveToLog(source, message.b);
+                            }
+                            break;
+                        }
+                        case LIVE_ADD: {
+                            int bar = message.text.indexOf('|');
+                            RadioStation.LiveSource source = bar < 0 ? null
+                                    : LiveStreams.clean(message.text.substring(0, bar), message.text.substring(bar + 1));
+                            if (source == null) {
+                                player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
+                                        + "Not a stream address: it must start with http:// or https://"), true);
+                            } else if (!station.addCustomLive(source)) {
+                                player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
+                                        + "This station already lists " + RadioStation.MAX_LIVE_SOURCES + " streams of its own"), true);
+                            }
+                            break;
+                        }
+                        case LIVE_REMOVE:
+                            station.removeCustomLive(message.a);
+                            break;
+                        default:
+                            break;
+                    }
+                });
             });
             return null;
+        }
+
+        private static boolean mayEditStreams(EntityPlayerMP player) {
+            return TheatricalConfigHandler.RADIO.opsMayAddStreams && player.canUseCommand(2, "");
         }
     }
 }

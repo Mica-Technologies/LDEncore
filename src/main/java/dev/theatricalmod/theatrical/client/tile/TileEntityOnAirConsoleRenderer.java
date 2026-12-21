@@ -104,7 +104,7 @@ public class TileEntityOnAirConsoleRenderer extends TileEntitySpecialRenderer<Ti
 
     /** How loud the console's station is right now, 0..1, as the meters should read it. */
     private static float level(TileEntityOnAirConsole te, World world) {
-        TileEntityPlayoutWorkstation station = RadioRegistry.nearestStation(world, te.getPos(), 16D);
+        TileEntityPlayoutWorkstation station = RadioRegistry.nearestConsole(world, te.getPos(), 16D);
         if (station == null) {
             return 0F;
         }

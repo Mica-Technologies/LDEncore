@@ -13,7 +13,8 @@
  * models live in client/model/FixtureModels, because 1.12 has no addSpecialModel. The Art-Net
  * polling comes with its phase of the port. An Art-Net socket is closed when the last
  * interface using it is removed or unloaded, and every socket when the player disconnects.
- * Fork additions: the LED fixture renderer and screen; the radio station's renderers and screens.
+ * Fork additions: the LED fixture renderer and screen; the radio station's renderers and screens,
+ * and the backend of the portable-radio API other mods call.
  */
 package dev.theatricalmod.theatrical.client;
 
@@ -85,6 +86,15 @@ public class TheatricalClient extends TheatricalCommon {
         ClientRegistry.bindTileEntitySpecialRenderer(dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation.class, new dev.theatricalmod.theatrical.client.tile.TileEntityPlayoutWorkstationRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(dev.theatricalmod.theatrical.tiles.radio.TileEntityDoll.class, new dev.theatricalmod.theatrical.client.tile.TileEntityDollRenderer());
         RenderingRegistry.registerEntityRenderingHandler(FallingLightEntity.class, FallingLightRenderer::new);
+        // Other mods' radios tune in through the api's PortableRadio.
+        dev.theatricalmod.theatrical.api.radio.PortableRadio.setBackend(dev.theatricalmod.theatrical.client.radio.PortableRadios.INSTANCE);
+    }
+
+    @Override
+    public void onPortableReception(java.util.List<dev.theatricalmod.theatrical.radio.StationProgram> programs,
+                                    int[] signals, @Nullable int[] scan) {
+        Minecraft.getMinecraft().addScheduledTask(() ->
+                dev.theatricalmod.theatrical.client.radio.PortableRadios.INSTANCE.onReception(programs, signals, scan));
     }
 
     /**
@@ -251,6 +261,10 @@ public class TheatricalClient extends TheatricalCommon {
                 return new dev.theatricalmod.theatrical.client.gui.screen.ScreenPlayoutWorkstation(new dev.theatricalmod.theatrical.client.gui.container.ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation.class));
             case TheatricalGuiHandler.GUI_RADIO_RECEIVER:
                 return new dev.theatricalmod.theatrical.client.gui.screen.ScreenRadioReceiver(new dev.theatricalmod.theatrical.client.gui.container.ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioReceiver.class));
+            case TheatricalGuiHandler.GUI_TRANSMITTER:
+                return new dev.theatricalmod.theatrical.client.gui.screen.ScreenTransmitter(new dev.theatricalmod.theatrical.client.gui.container.ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioAntenna.class));
+            case TheatricalGuiHandler.GUI_MIXER:
+                return new dev.theatricalmod.theatrical.client.gui.screen.ScreenMixer(new dev.theatricalmod.theatrical.client.gui.container.ContainerRadio<>(world, pos, dev.theatricalmod.theatrical.tiles.radio.TileEntityOnAirConsole.class));
             default:
                 return null;
         }

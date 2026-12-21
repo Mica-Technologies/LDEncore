@@ -32,3 +32,9 @@ and is not part of the Apache-licensed source tree. It is bundled unmodified,
 only moved to the package dev.theatricalmod.theatrical.shadow.javazoom; its
 source is available from Maven Central (javazoom:jlayer:1.0.1, sources jar)
 and from the JavaZOOM project.
+
+JAAD 0.8.7 (de.sfuhrm:jaad, https://github.com/sfuhrm/JAADec, after the JAAD
+project by in-somnia) is bundled inside the mod jar to decode AAC audio for the
+radio station's live streams. Its authors dedicated it to the public domain.
+It is bundled unmodified, only moved to the package
+dev.theatricalmod.theatrical.shadow.net.sourceforge.jaad.
