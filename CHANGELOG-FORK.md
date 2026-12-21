@@ -31,6 +31,10 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026.12.21
+
 ### Added
 
 - **Live Events on the Encore AirDeck.** A fourth tab on the playout workstation takes an internet
