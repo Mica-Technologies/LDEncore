@@ -161,10 +161,10 @@ few sound channels aside for it at start-up, so other mods' sounds cannot crowd 
 it the jar now bundles JLayer (LGPL-2.1) for MP3 and JAAD (public domain) for AAC, both shaded
 under relocated packages like artnet4j.
 
-The LED fixtures also gain a **Redstone mode** (an ordinary switched lamp for a room with no
-lighting controller), **white versions** of the dark track, track light, linear pendant and lantern
-sconce, and a wrench that **aims many track lights at once**: select the heads, click the spot to
-light, or copy one head's aim and paste it onto others.
+LED fixtures with no lighting controller now **switch like CSM lights**: right-click for Redstone,
+Manual Off or Manual On (the default, as before). There are **white versions** of the dark track,
+track light, linear pendant and lantern sconce, and the wrench **aims many track lights at once**:
+select the heads, click the spot to light, or copy one head's aim and paste it onto others.
 
 **The 1.16.4 baseline (`1.16.3` branch) -- no gameplay changes:**
 

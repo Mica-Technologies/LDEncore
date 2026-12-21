@@ -59,9 +59,11 @@ branch carries the canonical copy of its own section.
   with distance from the antenna, and reports the signal, the now-playing text and the frequencies
   that can be received. Neither mod depends on the other. The server answers at most every few
   ticks per player, and only for positions near that player.
-- **Redstone mode for LED fixtures.** For a room with no lighting controller: the fixture is an
-  ordinary lamp, lit while it (or any segment of its run) has a redstone signal, dark otherwise,
-  and DMX does not reach it.
+- **Switched LED fixtures when there is no controller.** An LED fixture in Auto that hears no DMX
+  used to come on and stay on, and redstone could not turn it off. Now it works like a CSM light:
+  right-click cycles Redstone (lit while it or its run has a signal), Manual Off and Manual On,
+  across the whole run, with the choice shown above the hotbar. Manual On is the default, so
+  fixtures already placed still light the room. Sneak + right-click opens the screen.
 - **White versions of the dark LED fixtures**: Lighting Track, RGB LED Track Light, RGB LED Linear
   Pendant and RGB LED Lantern Sconce. Craft them with white dye in place of black, or recolour
   one fixture with a dye in either direction.

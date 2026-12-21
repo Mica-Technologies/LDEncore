@@ -81,8 +81,7 @@ Right-click a fixture to open its screen. **Mode** cycles through four settings:
 |---|---|
 | **Show** | Colour and brightness come from DMX. The fixture glows, but lights nothing around it. |
 | **Room** | Plain warm white at full brightness. It lights the room, and keeps the floor beneath it bright too (see [Room light](#room-light)). |
-| **Auto** (the default) | Room light while its **House** channel is at 128 or more, while it (or any segment of its run) has a redstone signal, or when no DMX has reached it for 3 seconds. Show otherwise. |
-| **Redstone** | An ordinary switched lamp, for a room with no lighting controller: room light while it (or any segment of its run) has a redstone signal, dark otherwise. DMX does not reach it. |
+| **Auto** (the default) | Room light while its **House** channel is at 128 or more, or while it (or any segment of its run) has a redstone signal. Show otherwise. With no console at all, it is a switched lamp (see below). |
 
 Auto is what makes a venue run itself:
 
@@ -92,9 +91,17 @@ Auto is what makes a venue run itself:
 - **From redstone.** A lever, a daylight sensor or a door switch on any segment brings the room
   light on while it is powered.
 - **With no console.** A fixture in Auto that hears no DMX at all (nothing is wired to it, or the
-  desk was removed or its cable cut) comes on as a room light after 3 seconds, as house dimmers do
-  when their console goes away. A freshly placed fixture therefore simply lights the room.
-  A desk that is blacked out still sends its zeros, so a blacked-out desk keeps the fixtures dark.
+  desk was removed or its cable cut) becomes an ordinary switched lamp after 3 seconds, like a CSM
+  light. **Right-click** it to switch between:
+    - **Manual On** (the default): lit, as house dimmers come up when their console goes away. A
+      freshly placed fixture therefore simply lights the room.
+    - **Redstone**: lit while it, or any segment of its run, has a redstone signal; a lever, a
+      daylight sensor or a door switch works.
+    - **Manual Off**: dark.
+
+    The setting applies to the whole run and is kept for the next time the console goes away.
+    While a fixture has no console, **sneak + right-click** with an empty hand opens its screen.
+    A desk that is blacked out still sends its zeros, so a blacked-out desk keeps the fixtures dark.
 
 The no-signal delay, and whether there is one at all, is set by `roomLight.noSignalSeconds` in the
 [configuration](../reference/configuration.md#roomlight).

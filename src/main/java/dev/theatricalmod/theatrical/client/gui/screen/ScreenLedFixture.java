@@ -22,7 +22,7 @@ import org.lwjgl.input.Keyboard;
 import java.io.IOException;
 
 /**
- * The LED fixture screen: DMX start address, mode (Show / Room / Auto / Redstone) and, for fixtures that
+ * The LED fixture screen: DMX start address, mode (Show / Room / Auto) and, for fixtures that
  * form runs, pixel mode. Save applies all three to the whole run.
  */
 public class ScreenLedFixture extends GuiContainer {
@@ -95,8 +95,6 @@ public class ScreenLedFixture extends GuiContainer {
                 return "Show";
             case ROOM:
                 return "Room";
-            case REDSTONE:
-                return "Redstone";
             case AUTO:
             default:
                 return "Auto";
@@ -205,7 +203,8 @@ public class ScreenLedFixture extends GuiContainer {
         }
         fontRenderer.drawString(channels, 20, 89, 0x404040);
         // Kept short: it shares a line with the address label.
-        String now = tile.isRoomLit() ? "Room" : "Show";
+        // With no controller an Auto fixture is a switched light: say whether it is on.
+        String now = tile.isUncontrolled() ? (tile.isRoomLit() ? "On" : "Off") : tile.isRoomLit() ? "Room" : "Show";
         fontRenderer.drawString("Now: " + now, xSize - 20 - fontRenderer.getStringWidth("Now: " + now), 21, 0x404040);
     }
 

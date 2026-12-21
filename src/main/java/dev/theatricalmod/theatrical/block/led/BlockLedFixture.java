@@ -22,6 +22,8 @@ import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
@@ -187,12 +189,19 @@ public abstract class BlockLedFixture extends Block {
 
     @Override
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
-        if (player.isSneaking()) {
-            return false;
+        if (world.isRemote) {
+            return true;
         }
-        if (!world.isRemote) {
-            player.openGui(TheatricalMod.instance, TheatricalGuiHandler.GUI_LED_FIXTURE, world, pos.getX(), pos.getY(), pos.getZ());
+        TileEntityLedFixture tile = tile(world, pos);
+        if (!player.isSneaking() && tile != null && tile.isUncontrolled()) {
+            // No controller reaches it, so it works like a CSM light: a right-click switches it.
+            // Sneak + right-click still opens the screen.
+            TileEntityLedFixture.Fallback next = tile.getFallback().next();
+            tile.applyFallbackToRun(next);
+            player.sendStatusMessage(new TextComponentString(TextFormatting.GOLD + next.getLabel()), true);
+            return true;
         }
+        player.openGui(TheatricalMod.instance, TheatricalGuiHandler.GUI_LED_FIXTURE, world, pos.getX(), pos.getY(), pos.getZ());
         return true;
     }
 

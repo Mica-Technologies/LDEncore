@@ -46,14 +46,16 @@ import java.util.List;
  *     casts no world light, so a chase costs nothing in light updates.</li>
  * <li><b>Room</b>: a plain warm-white light. The fixture gives off full block light, and keeps a
  *     floor light block (see {@link BlockRoomIlluminator}) on the floor beneath it.</li>
- * <li><b>Auto</b>: Room while the House channel is at 128 or above, while the fixture (or any
- *     segment of its run) has a redstone signal, or when no DMX has reached it for a few seconds;
- *     Show otherwise. A desk cue or time trigger can therefore bring the house lights up when the
- *     show ends.</li>
- * <li><b>Redstone</b>: an ordinary switched light, for a room with no lighting controller. Room
- *     light while the fixture (or any segment of its run) has a redstone signal, dark otherwise;
- *     DMX is ignored.</li>
+ * <li><b>Auto</b>: Room while the House channel is at 128 or above or while the fixture (or any
+ *     segment of its run) has a redstone signal; Show otherwise. A desk cue or time trigger can
+ *     therefore bring the house lights up when the show ends. When no DMX has reached it for a few
+ *     seconds (no controller), it follows its {@link Fallback} instead.</li>
  * </ul>
+ *
+ * <h3>No controller</h3>
+ * An Auto fixture with no controller works like a CSM light: right-clicking it cycles Redstone
+ * (lit while it or its run has a signal), Manual Off and Manual On, across the whole run.
+ * Manual On, the default, is what such fixtures always did: light the room.
  *
  * <h3>Channels</h3>
  * From the start address: Red, Green, Blue, Dimmer, House. A run in pixel mode adds a Red, Green,
@@ -72,7 +74,7 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
 
     /** Saved by ordinal: add new modes at the end. */
     public enum Mode {
-        SHOW, ROOM, AUTO, REDSTONE;
+        SHOW, ROOM, AUTO;
 
         public Mode next() {
             return values()[(ordinal() + 1) % values().length];
@@ -80,6 +82,39 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
 
         static Mode byOrdinal(int ordinal) {
             return ordinal >= 0 && ordinal < values().length ? values()[ordinal] : AUTO;
+        }
+    }
+
+    /**
+     * What an Auto fixture does while no controller reaches it. Saved by ordinal: add new ones at
+     * the end. Cycles in CSM's order: Redstone, Manual Off, Manual On.
+     */
+    public enum Fallback {
+        ON("Manual On"), OFF("Manual Off"), REDSTONE("Redstone");
+
+        private final String label;
+
+        Fallback(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public Fallback next() {
+            switch (this) {
+                case REDSTONE:
+                    return OFF;
+                case OFF:
+                    return ON;
+                default:
+                    return REDSTONE;
+            }
+        }
+
+        public static Fallback byOrdinal(int ordinal) {
+            return ordinal >= 0 && ordinal < values().length ? values()[ordinal] : ON;
         }
     }
 
@@ -106,8 +141,11 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
     private int address = 0;
     private Mode mode = Mode.AUTO;
     private boolean pixel = false;
+    private Fallback fallback = Fallback.ON;
     /** Whether the fixture is acting as a room light now. Decided by the server, synced. */
     private boolean roomLit = false;
+    /** Whether an Auto fixture has no controller now, so follows its fallback. Server-decided, synced. */
+    private boolean uncontrolled = false;
     /** Whether this block itself has a redstone signal. */
     private boolean powered = false;
 
@@ -152,6 +190,24 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
 
     public boolean isRoomLit() {
         return roomLit;
+    }
+
+    public Fallback getFallback() {
+        return fallback;
+    }
+
+    /** Whether this is an Auto fixture that no controller reaches, so a right-click cycles its fallback. */
+    public boolean isUncontrolled() {
+        return uncontrolled;
+    }
+
+    /** Sets the fallback on this fixture and every segment of its run. Server side. */
+    public void applyFallbackToRun(Fallback fallback) {
+        for (TileEntityLedFixture member : runMembers()) {
+            member.fallback = fallback;
+            member.sync();
+            member.decideNow();
+        }
     }
 
     /** Whether this fixture can form runs, and so whether pixel mode means anything. */
@@ -218,7 +274,9 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
                 if (axis != null) {
                     invalidateRun();
                     applyToRun(source.address, source.mode, source.pixel);
+                    applyFallbackToRun(source.fallback);
                 } else {
+                    fallback = source.fallback;
                     setSettings(source.address, source.mode, source.pixel);
                 }
                 return;
@@ -335,8 +393,8 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
         if (roomLit) {
             return ROOM_COLOUR;
         }
-        if (mode == Mode.REDSTONE) {
-            // A switched house light: DMX does not reach it.
+        if (uncontrolled) {
+            // The last DMX it heard is stale: with no controller it is a switched light, off now.
             return 0;
         }
         int segment = pixel ? getRunIndex() : 0;
@@ -384,6 +442,7 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
 
     private void decideNow() {
         boolean want;
+        boolean wantUncontrolled = false;
         switch (mode) {
             case ROOM:
                 want = true;
@@ -391,13 +450,19 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
             case SHOW:
                 want = false;
                 break;
-            case REDSTONE:
-                want = runPowered();
-                break;
             case AUTO:
             default:
-                want = channel(CH_HOUSE) >= 128 || runPowered() || noSignal();
+                if (noSignal()) {
+                    wantUncontrolled = true;
+                    want = fallback == Fallback.ON || (fallback == Fallback.REDSTONE && runPowered());
+                } else {
+                    want = channel(CH_HOUSE) >= 128 || runPowered();
+                }
                 break;
+        }
+        if (wantUncontrolled != uncontrolled) {
+            uncontrolled = wantUncontrolled;
+            sync();
         }
         if (want != roomLit) {
             roomLit = want;
@@ -644,6 +709,8 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
         nbt.setByte("mode", (byte) mode.ordinal());
         nbt.setBoolean("pixel", pixel);
         nbt.setBoolean("roomLit", roomLit);
+        nbt.setByte("fallback", (byte) fallback.ordinal());
+        nbt.setBoolean("uncontrolled", uncontrolled);
         nbt.setShort("aimPan", (short) aimPan);
         nbt.setShort("aimTilt", (short) aimTilt);
         return nbt;
@@ -654,6 +721,8 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
         address = nbt.getInteger("address");
         mode = nbt.hasKey("mode") ? Mode.byOrdinal(nbt.getByte("mode")) : Mode.AUTO;
         pixel = nbt.getBoolean("pixel");
+        fallback = nbt.hasKey("fallback") ? Fallback.byOrdinal(nbt.getByte("fallback")) : Fallback.ON;
+        uncontrolled = nbt.getBoolean("uncontrolled");
         roomLit = nbt.getBoolean("roomLit");
         aimPan = nbt.getShort("aimPan");
         aimTilt = nbt.hasKey("aimTilt") ? nbt.getShort("aimTilt") : 30;

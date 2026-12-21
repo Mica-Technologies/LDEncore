@@ -218,8 +218,10 @@ block/led/, tiles/led/  Fork-authored LED house fixtures (BlockLedFixture base; 
                         models/block/led/*.json; BlockSuspensionCable and BlockLedTrack are
                         decorative, no tile; one tile,
                         TileEntityLedFixture): RGB on R/G/B/Dimmer/House channels,
-                        Show/Room/Auto/Redstone modes (saved by ordinal: append new ones; the
-                        moving head reuses the enum but skips Redstone), *_white variants are the
+                        Show/Room/Auto modes (saved by ordinal: append new ones; the moving
+                        head reuses the enum); an Auto fixture with no DMX is "uncontrolled" and
+                        follows its Fallback (Manual On/Off, Redstone; right-click cycles it,
+                        sneak opens the screen), *_white variants are the
                         same classes with a white model (withBody sets the texture the renderer
                         draws), the wrench selects/aims/copies track-head aim in
                         onItemUseFirst, runs of identical neighbours sharing one address

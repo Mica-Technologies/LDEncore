@@ -31,8 +31,8 @@ As with any receiver, if the interface's DMX is cut off it drops to 0.
 
 ## Lights without a console
 
-The other way round, redstone can switch lights directly, with no DMX at all. Set an LED fixture's
-mode to **Redstone** and it is an ordinary lamp: on while it, or any segment of its run, has a
-redstone signal, and off otherwise. A lever or a daylight sensor works for a room with no lighting
-desk. In **Auto**, a redstone signal also brings a fixture or a moving head up to room light. See
+The other way round, redstone can switch lights directly, with no DMX at all. An LED fixture in
+**Auto** that no lighting desk reaches is an ordinary lamp: right-click it until it says
+**Redstone**, and it is on while it, or any segment of its run, has a redstone signal, and off
+otherwise. A lever or a daylight sensor works for a room with no lighting desk. In **Auto**, a redstone signal also brings a fixture or a moving head up to room light. See
 [LED fixtures and room light](led-fixtures.md#modes).
