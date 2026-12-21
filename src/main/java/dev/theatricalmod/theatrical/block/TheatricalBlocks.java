@@ -101,6 +101,13 @@ public final class TheatricalBlocks {
             px(5, 3, 0, 11, 13, 9), px(5.5, 4, 3.5, 10.5, 10, 8.5)), "led_sconce_lantern");
     public static final BlockLedTrack LED_TRACK = prepare(new BlockLedTrack(), "led_track");
     public static final BlockLedTrackHead LED_TRACK_HEAD = prepare(new BlockLedTrackHead(), "led_track_head");
+    // White versions of the dark fixtures: the same blocks with a white housing (models/*_white.json).
+    public static final BlockLedCeilingLinear LED_LINEAR_PENDANT_WHITE = prepare(new BlockLedCeilingLinear(true, BlockLedFixture.LENS_SMOOTH,
+            px(5, 11, 0, 11, 16, 16), px(5.75, 11, 0, 10.25, 11.5, 16)), "led_linear_pendant_white");
+    public static final BlockLedWall LED_SCONCE_LANTERN_WHITE = prepare(new BlockLedWall(BlockLedFixture.LENS_DOTS,
+            px(5, 3, 0, 11, 13, 9), px(5.5, 4, 3.5, 10.5, 10, 8.5)), "led_sconce_lantern_white");
+    public static final BlockLedTrack LED_TRACK_WHITE = prepare(new BlockLedTrack(), "led_track_white");
+    public static final BlockLedTrackHead LED_TRACK_HEAD_WHITE = prepare(new BlockLedTrackHead().withBody(BlockLedFixture.HOUSING_WHITE), "led_track_head_white");
     // Fork additions: radio station equipment. Model-space boxes in pixels, front facing south;
     // they must match models/block/radio/*.json.
     public static final BlockOnAirConsole ON_AIR_CONSOLE = prepare(new BlockOnAirConsole(), "on_air_console");
@@ -130,8 +137,9 @@ public final class TheatricalBlocks {
             TRUSS, MOVING_LIGHT, GENERIC_LIGHT, DMX_CABLE, SOCAPEX_CABLE, DIMMED_POWER_CABLE, POWER_CABLE,
             ILLUMINATOR, ARTNET_INTERFACE, IWB, TEST_DMX, DIMMER_RACK, SOCAPEX_DISTRIBUTION,
             BASIC_LIGHTING_DESK, DMX_REDSTONE_INTERFACE, ROOM_ILLUMINATOR, LED_STRIP, LED_BATTEN,
-            LED_LINEAR_PENDANT, LED_TROFFER, LED_PANEL, LED_DOWNLIGHT, LED_HIGHBAY, SUSPENSION_CABLE,
-            LED_SCONCE_SHELL, LED_SCONCE_VANITY, LED_SCONCE_LANTERN, LED_TRACK, LED_TRACK_HEAD,
+            LED_LINEAR_PENDANT, LED_LINEAR_PENDANT_WHITE, LED_TROFFER, LED_PANEL, LED_DOWNLIGHT, LED_HIGHBAY, SUSPENSION_CABLE,
+            LED_SCONCE_SHELL, LED_SCONCE_VANITY, LED_SCONCE_LANTERN, LED_SCONCE_LANTERN_WHITE, LED_TRACK, LED_TRACK_WHITE,
+            LED_TRACK_HEAD, LED_TRACK_HEAD_WHITE,
             ON_AIR_CONSOLE, PLAYOUT_WORKSTATION, STUDIO_MIC_BOOM, STUDIO_MIC_STAND, STUDIO_HEADSET, STUDIO_MONITOR,
             DESKTOP_TOWER, RADIO_RECEIVER, EQUIPMENT_RACK, ANTENNA_MAST, FM_ANTENNA, STUDIO_TABLE, MULE_DOLL
     };

@@ -61,6 +61,10 @@ public final class TheatricalItems {
     public static final Item LED_SCONCE_LANTERN = blockItem(TheatricalBlocks.LED_SCONCE_LANTERN);
     public static final Item LED_TRACK = blockItem(TheatricalBlocks.LED_TRACK);
     public static final Item LED_TRACK_HEAD = blockItem(TheatricalBlocks.LED_TRACK_HEAD);
+    public static final Item LED_LINEAR_PENDANT_WHITE = blockItem(TheatricalBlocks.LED_LINEAR_PENDANT_WHITE);
+    public static final Item LED_SCONCE_LANTERN_WHITE = blockItem(TheatricalBlocks.LED_SCONCE_LANTERN_WHITE);
+    public static final Item LED_TRACK_WHITE = blockItem(TheatricalBlocks.LED_TRACK_WHITE);
+    public static final Item LED_TRACK_HEAD_WHITE = blockItem(TheatricalBlocks.LED_TRACK_HEAD_WHITE);
     // Radio station equipment.
     public static final Item ON_AIR_CONSOLE = blockItem(TheatricalBlocks.ON_AIR_CONSOLE);
     public static final Item PLAYOUT_WORKSTATION = blockItem(TheatricalBlocks.PLAYOUT_WORKSTATION);

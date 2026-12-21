@@ -22,7 +22,7 @@ import org.lwjgl.input.Keyboard;
 import java.io.IOException;
 
 /**
- * The LED fixture screen: DMX start address, mode (Show / Room / Auto) and, for fixtures that
+ * The LED fixture screen: DMX start address, mode (Show / Room / Auto / Redstone) and, for fixtures that
  * form runs, pixel mode. Save applies all three to the whole run.
  */
 public class ScreenLedFixture extends GuiContainer {
@@ -95,6 +95,8 @@ public class ScreenLedFixture extends GuiContainer {
                 return "Show";
             case ROOM:
                 return "Room";
+            case REDSTONE:
+                return "Redstone";
             case AUTO:
             default:
                 return "Auto";

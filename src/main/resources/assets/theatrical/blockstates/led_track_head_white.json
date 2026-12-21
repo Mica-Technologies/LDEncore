@@ -1,0 +1,11 @@
+{
+  "variants": {
+    "axis=z": {
+      "model": "theatrical:led/led_track_head_white"
+    },
+    "axis=x": {
+      "model": "theatrical:led/led_track_head_white",
+      "y": 90
+    }
+  }
+}

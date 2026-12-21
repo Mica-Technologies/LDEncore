@@ -50,6 +50,9 @@ import java.util.List;
  *     segment of its run) has a redstone signal, or when no DMX has reached it for a few seconds;
  *     Show otherwise. A desk cue or time trigger can therefore bring the house lights up when the
  *     show ends.</li>
+ * <li><b>Redstone</b>: an ordinary switched light, for a room with no lighting controller. Room
+ *     light while the fixture (or any segment of its run) has a redstone signal, dark otherwise;
+ *     DMX is ignored.</li>
  * </ul>
  *
  * <h3>Channels</h3>
@@ -67,8 +70,9 @@ import java.util.List;
  */
 public class TileEntityLedFixture extends TileEntityTheatricalBase implements ITickable, IAcceptsCable {
 
+    /** Saved by ordinal: add new modes at the end. */
     public enum Mode {
-        SHOW, ROOM, AUTO;
+        SHOW, ROOM, AUTO, REDSTONE;
 
         public Mode next() {
             return values()[(ordinal() + 1) % values().length];
@@ -331,6 +335,10 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
         if (roomLit) {
             return ROOM_COLOUR;
         }
+        if (mode == Mode.REDSTONE) {
+            // A switched house light: DMX does not reach it.
+            return 0;
+        }
         int segment = pixel ? getRunIndex() : 0;
         int base = segment == 0 ? 0 : BASE_CHANNELS + 3 * (segment - 1);
         float dimmer = channel(CH_DIMMER) / 255F;
@@ -382,6 +390,9 @@ public class TileEntityLedFixture extends TileEntityTheatricalBase implements IT
                 break;
             case SHOW:
                 want = false;
+                break;
+            case REDSTONE:
+                want = runPowered();
                 break;
             case AUTO:
             default:

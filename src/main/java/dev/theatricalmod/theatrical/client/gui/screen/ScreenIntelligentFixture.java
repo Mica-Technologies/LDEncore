@@ -7,13 +7,14 @@
  *
  * CHANGED FROM UPSTREAM: the screen body lives in ScreenDMXAddressBase, which upstream
  * duplicated between this screen and the DMX-redstone interface's. Fork addition: a Mode button
- * (Show / Room / Auto) for the head's Room Light.
+ * (Show / Room / Auto) for the head's Room Light; it skips the LED fixtures' Redstone mode.
  */
 package dev.theatricalmod.theatrical.client.gui.screen;
 
 import dev.theatricalmod.theatrical.client.gui.container.ContainerIntelligentFixture;
 import dev.theatricalmod.theatrical.network.SetRoomModePacket;
 import dev.theatricalmod.theatrical.network.TheatricalNetworkHandler;
+import dev.theatricalmod.theatrical.tiles.led.TileEntityLedFixture;
 import dev.theatricalmod.theatrical.tiles.lights.TileEntityIntelligentFixture;
 import net.minecraft.client.gui.GuiButton;
 
@@ -76,7 +77,12 @@ public class ScreenIntelligentFixture extends ScreenDMXAddressBase {
     protected void actionPerformed(GuiButton button) throws IOException {
         TileEntityIntelligentFixture tile = container.blockEntity;
         if (button.id == BUTTON_MODE && tile != null) {
-            TheatricalNetworkHandler.MAIN.sendToServer(new SetRoomModePacket(tile.getPos(), tile.getRoomMode().next()));
+            // Redstone mode is the LED house fixtures' own; a moving head's redstone already brings Auto up.
+            TileEntityLedFixture.Mode next = tile.getRoomMode().next();
+            if (next == TileEntityLedFixture.Mode.REDSTONE) {
+                next = next.next();
+            }
+            TheatricalNetworkHandler.MAIN.sendToServer(new SetRoomModePacket(tile.getPos(), next));
             return;
         }
         super.actionPerformed(button);

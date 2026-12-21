@@ -1,0 +1,7 @@
+{
+  "parent": "theatrical:block/led/led_track_head",
+  "textures": {
+    "particle": "theatrical:blocks/led/housing_white",
+    "body": "theatrical:blocks/led/housing_white"
+  }
+}

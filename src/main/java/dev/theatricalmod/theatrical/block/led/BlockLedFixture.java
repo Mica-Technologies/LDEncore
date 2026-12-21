@@ -70,6 +70,23 @@ public abstract class BlockLedFixture extends Block {
         return LENS_DOTS;
     }
 
+    public static final ResourceLocation HOUSING_DARK = new ResourceLocation(TheatricalMod.MOD_ID, "blocks/led/housing_dark");
+    public static final ResourceLocation HOUSING_WHITE = new ResourceLocation(TheatricalMod.MOD_ID, "blocks/led/housing_white");
+
+    private ResourceLocation bodyTexture = HOUSING_DARK;
+
+    /** The housing texture for the parts the renderer draws (a track head's can). */
+    public ResourceLocation getBodyTexture() {
+        return bodyTexture;
+    }
+
+    /** Sets the housing the renderer draws; for the white version of a fixture. */
+    @SuppressWarnings("unchecked")
+    public <T extends BlockLedFixture> T withBody(ResourceLocation texture) {
+        this.bodyTexture = texture;
+        return (T) this;
+    }
+
     /** Whether the fixture has a head the player aims (its light then falls along the aim). */
     public boolean isAimable() {
         return false;

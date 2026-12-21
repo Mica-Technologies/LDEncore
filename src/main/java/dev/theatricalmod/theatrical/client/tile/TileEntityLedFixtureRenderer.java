@@ -92,7 +92,7 @@ public class TileEntityLedFixtureRenderer extends FastTESR<TileEntityLedFixture>
         int block = light & 0xFFFF;
         renderCableLeads(te, state, x, y, z, buffer);
         if (fixture.isAimable()) {
-            renderTrackHead(te, x, y, z, buffer, sprite, r, g, b, sky, block);
+            renderTrackHead(te, fixture, x, y, z, buffer, sprite, r, g, b, sky, block);
             return;
         }
         for (AxisAlignedBB box : fixture.getLensBoxes(state)) {
@@ -175,7 +175,6 @@ public class TileEntityLedFixtureRenderer extends FastTESR<TileEntityLedFixture>
         return out == null ? NO_LEADS : out.toArray(new AxisAlignedBB[0]);
     }
 
-    private static final ResourceLocation HEAD_TEXTURE =new ResourceLocation(TheatricalMod.MOD_ID, "blocks/led/housing_dark");
     private static final double PX = 1D / 16D;
 
     /**
@@ -184,9 +183,9 @@ public class TileEntityLedFixtureRenderer extends FastTESR<TileEntityLedFixture>
      * north, then turned about Y by the pan (clockwise from north), which is the same direction
      * the tile's room light is cast along.
      */
-    private static void renderTrackHead(TileEntityLedFixture te, double x, double y, double z, BufferBuilder buffer,
+    private static void renderTrackHead(TileEntityLedFixture te, BlockLedFixture fixture, double x, double y, double z, BufferBuilder buffer,
                                         TextureAtlasSprite lens, int r, int g, int b, int sky, int block) {
-        TextureAtlasSprite body = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(HEAD_TEXTURE.toString());
+        TextureAtlasSprite body = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(fixture.getBodyTexture().toString());
         int worldLight = te.getWorld().getCombinedLight(te.getPos(), 0);
         int wSky = (worldLight >> 16) & 0xFFFF;
         int wBlock = worldLight & 0xFFFF;
