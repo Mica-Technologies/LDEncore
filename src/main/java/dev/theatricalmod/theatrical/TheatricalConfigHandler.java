@@ -106,9 +106,15 @@ public final class TheatricalConfigHandler {
         @Config.Comment({
                 "Live streams every playout workstation can put on air, one per line as Name|address.",
                 "Listeners' games connect to the address, so list only streams you trust. MP3 and AAC",
-                "streams (Icecast/Shoutcast), .m3u/.pls playlists and HLS (.m3u8) all work."
+                "streams (Icecast/Shoutcast), .m3u/.pls playlists and HLS (.m3u8) all work. Some servers",
+                "accept only TLS ciphers current Java refuses; use their http:// address for those."
         })
-        public String[] liveStreams = new String[0];
+        public String[] liveStreams = {
+                "KSRW 92.5 FM Bishop|https://streaming.live365.com/a20270/playlist.m3u8",
+                "NWS KWO37 Oxnard|https://wxr.gwes-cdn.net/KWO37",
+                "NWS WXK58 Reno|http://radio.weatherusa.net/NWR/WXK58.mp3",
+                "NWS KHB35 Boston|http://radio.weatherusa.net/NWR/KHB35_3.mp3"
+        };
 
         @Config.Comment({
                 "Whether operators (permission level 2) may type in a stream address of their own on a",

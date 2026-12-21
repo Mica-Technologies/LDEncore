@@ -38,7 +38,8 @@ branch carries the canonical copy of its own section.
   for a set length (5 minutes to 4 hours) between songs. Shoutcast/Icecast MP3 and AAC streams,
   `.m3u`/`.pls` playlists and HLS (`.m3u8`, MPEG-TS or packed AAC segments, unencrypted) all play,
   and the stream's now-playing text shows on the AirDeck and on radios that display it. The
-  server lists the streams in the new `radio.liveStreams` config option (`Name|address`); with
+  server lists the streams in the new `radio.liveStreams` config option (`Name|address`), which
+  starts with KSRW 92.5 FM Bishop and three NOAA Weather Radio stations; with
   `radio.opsMayAddStreams` on, operators (level 2) can add and remove their own per station. Only
   `http` and `https` addresses are accepted, and each player's game refuses to connect to a
   loopback or private-network address, redirects included.

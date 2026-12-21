@@ -86,7 +86,8 @@ computer are refused.
 
 Server operators (level 2) see **Name** and **URL** fields and **Remove** on this tab and can add
 the station's own streams, unless the server turned that off (`opsMayAddStreams`). The server's
-list is set with `liveStreams`; see [Configuration](../reference/configuration.md#radio).
+list is set with `liveStreams`, and starts with KSRW 92.5 FM Bishop and NOAA Weather Radio from
+Oxnard, Reno and Boston; see [Configuration](../reference/configuration.md#radio).
 
 ## The studio
 
