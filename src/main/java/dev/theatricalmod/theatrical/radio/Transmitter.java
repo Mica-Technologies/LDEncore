@@ -48,12 +48,9 @@ public final class Transmitter {
         this.range = clampRange(range);
     }
 
-    /** The range an antenna starts with: more the higher it stands, as antennas always worked. */
+    /** The range an antenna starts with, wherever it stands; after that it is set on its screen. */
     public static int defaultRange(BlockPos pos) {
-        TheatricalConfigHandler.Radio config = TheatricalConfigHandler.RADIO;
-        int height = Math.max(0, pos.getY() - 63);
-        long r = config.baseRange + (long) height * config.rangePerBlockOfHeight;
-        return (int) Math.min(config.maxRange, r);
+        return clampRange(TheatricalConfigHandler.RADIO.defaultRange);
     }
 
     public static int clampRange(int range) {

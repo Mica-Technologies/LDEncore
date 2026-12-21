@@ -44,8 +44,10 @@ branch carries the canonical copy of its own section.
   loopback or private-network address, redirects included.
 - **Transmitter screen.** Right-click an FM antenna to set its range, the station it carries
   (the nearest, as before, or a chosen one) and its frequency. Range is set per antenna, up to the
-  new `radio.transmitterRangeLimit` (16384 blocks by default); the height rule now only sets a new
-  antenna's starting range. Coverage is a simple distance check, so a long range costs no ticks.
+  new `radio.transmitterRangeLimit` (16384 blocks by default). Height no longer matters: a new
+  antenna starts at `radio.defaultRange` (1024 blocks), which replaces `baseRange`,
+  `rangePerBlockOfHeight` and `maxRange`, and existing antennas start there too when first loaded.
+  Coverage is a simple distance check, so a long range costs no ticks.
 - **One station on several frequencies.** An antenna can broadcast its station on a frequency of
   its own, so the same programme can be on 92.5 near the studio and 96.5 in another town.
 - **Mixer screen for the on-air console.** Right-click the console to open a full-size mixer with

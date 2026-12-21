@@ -13,7 +13,7 @@ internet radio stream on air from the **Live Events** tab.
 ## Build a station
 
 1. Place a **Playout Workstation** on a **Studio Table**. Its monitor faces you.
-2. Build an antenna: stack **Antenna Mast Sections** as high as you like and put an
+2. Build an antenna: stack **Antenna Mast Sections** as high as looks right (height does not change the range) and put an
    **FM Broadcast Antenna** on top. The antenna must be within 48 blocks of the workstation, where
    it picks up the studio feed.
 3. Right-click the workstation and press **Go**. The station is on air.
@@ -40,9 +40,9 @@ Right-click an antenna to set it up. Changes take effect at once.
   different frequencies put one station on two frequencies, for example 92.5 near the studio and
   96.5 in the next town.
 - **Range**: how far the antenna reaches, in blocks. Step it by 100 or 1000, or type a number. A
-  new antenna starts from its height (64 blocks at sea level, 12 more for every block above it, up
-  to 1024); after that the range is whatever you set, up to the server's limit (16384 by default).
-  Range costs the server nothing per tick, however large.
+  new antenna starts at 1024 blocks (the server can change that); after that the range is whatever
+  you set, from 16 up to the server's limit (16384 by default). Height makes no difference, so a
+  mast is for looks. Range costs the server nothing per tick, however large.
 
 The signal is strongest at the antenna and fades towards the edge of its range. Where two
 antennas carry the same frequency, a radio hears the stronger.

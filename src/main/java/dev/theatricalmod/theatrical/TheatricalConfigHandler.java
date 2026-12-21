@@ -90,19 +90,11 @@ public final class TheatricalConfigHandler {
         public int hearingRange = 20;
 
         @Config.Comment({
-                "The range a newly placed antenna starts with, before anyone sets it on its screen: this",
-                "many blocks at sea level (y 63) and below, plus rangePerBlockOfHeight for each block of",
-                "height above that, up to maxRange."
+                "The range, in blocks, a newly placed antenna starts with, before anyone sets it on its",
+                "screen. Height does not matter."
         })
-        @Config.RangeInt(min = 8, max = 4096)
-        public int baseRange = 64;
-
-        @Config.RangeInt(min = 0, max = 256)
-        public int rangePerBlockOfHeight = 12;
-
-        @Config.Comment("The most range a newly placed antenna starts with, in blocks")
-        @Config.RangeInt(min = 8, max = 30000)
-        public int maxRange = 1024;
+        @Config.RangeInt(min = 16, max = 60000)
+        public int defaultRange = 1024;
 
         @Config.Comment({
                 "The most range anyone can set on an antenna's screen, in blocks. Range costs next to",
