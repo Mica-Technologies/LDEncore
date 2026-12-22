@@ -23,12 +23,15 @@ import java.util.WeakHashMap;
  * mods tune through {@code PortableRadio}, and once a second for a scan. The server answers with
  * a {@link PortableReceptionPacket}.
  *
- * Positions further than {@link #MAX_DISTANCE} from the sender get no signal, so a client cannot
- * map the world's stations from afar; and a sender is answered at most every few ticks.
+ * Positions further than {@link #MAX_DISTANCE} ({@link #MAX_SCAN_DISTANCE} for a scan) from the
+ * sender get no signal, so a client cannot map the world's stations from afar; and a sender is
+ * answered at most every few ticks. A radio may be further off than a scan because the receiver of
+ * a speaker system can stand well away from the speaker the player hears.
  */
 public class PortableTunePacket implements IMessage {
 
-    public static final double MAX_DISTANCE = 128D;
+    public static final double MAX_DISTANCE = 256D;
+    public static final double MAX_SCAN_DISTANCE = 128D;
     private static final int MAX_ENTRIES = 16;
     private static final long MIN_TICKS_BETWEEN = 4L;
     private static final Map<EntityPlayerMP, Long> LAST = new WeakHashMap<>();
@@ -102,7 +105,7 @@ public class PortableTunePacket implements IMessage {
                 int[] signals = new int[message.positions.size()];
                 for (int i = 0; i < message.positions.size(); i++) {
                     double[] p = message.positions.get(i);
-                    if (!near(player, p[0], p[1], p[2])) {
+                    if (!near(player, p[0], p[1], p[2], MAX_DISTANCE)) {
                         programs.add(StationProgram.OFF_AIR);
                         continue;
                     }
@@ -112,7 +115,7 @@ public class PortableTunePacket implements IMessage {
                 }
                 int[] scan = null;
                 if (message.scan) {
-                    scan = near(player, message.scanX, message.scanY, message.scanZ)
+                    scan = near(player, message.scanX, message.scanY, message.scanZ, MAX_SCAN_DISTANCE)
                             ? data.receivable(message.scanX, message.scanY, message.scanZ) : new int[0];
                 }
                 PortableReceptionPacket reply = new PortableReceptionPacket(programs, signals, scan);
@@ -123,8 +126,8 @@ public class PortableTunePacket implements IMessage {
             return null;
         }
 
-        private static boolean near(EntityPlayerMP player, double x, double y, double z) {
-            return !Double.isNaN(x + y + z) && player.getDistanceSq(x, y, z) <= MAX_DISTANCE * MAX_DISTANCE;
+        private static boolean near(EntityPlayerMP player, double x, double y, double z, double reach) {
+            return !Double.isNaN(x + y + z) && player.getDistanceSq(x, y, z) <= reach * reach;
         }
     }
 }

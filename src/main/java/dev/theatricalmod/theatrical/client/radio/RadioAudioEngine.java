@@ -23,6 +23,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -41,6 +42,10 @@ import java.util.UUID;
  * Loudness is worked out here, not by OpenAL: the radio's own volume, the game's Jukebox/Note
  * Blocks volume, and a straight fall-off to silence at the edge of hearing range. Master volume is
  * left to the game, which applies it to everything OpenAL plays.
+ *
+ * Another mod's speaker system (PortableRadio.tuneSpeakers) is one such radio with its own hearing
+ * range, heard from between its speakers. At volume 0 it is held: its stream runs on unheard, so
+ * the station is still there when a page over it ends.
  *
  * Each station plays on one of the sources {@link RadioSources} reserved; with none free, a
  * station waits rather than asking OpenAL for one every tick.
@@ -97,8 +102,15 @@ public final class RadioAudioEngine {
         final double distanceSq;
         /** In the listener's own head: no fall-off with distance. */
         final boolean atListener;
+        /** Distance at which it fades to nothing. */
+        final double fadeRange;
+        /** A speaker system: its level is smoothed, and volume 0 holds the stream. */
+        final boolean speakers;
 
-        Heard(StationProgram program, double x, double y, double z, float volume, double distanceSq, boolean atListener) {
+        Heard(StationProgram program, double x, double y, double z, float volume, double distanceSq, boolean atListener,
+              double fadeRange, boolean speakers) {
+            this.fadeRange = fadeRange;
+            this.speakers = speakers;
             this.program = program;
             this.x = x;
             this.y = y;
@@ -107,11 +119,19 @@ public final class RadioAudioEngine {
             this.distanceSq = distanceSq;
             this.atListener = atListener;
         }
+
+        /** Only keeping its stream running: gives way to anything that can be heard. */
+        boolean held() {
+            return volume <= 0F;
+        }
     }
+
+    /** Audible before held, then nearest first. */
+    private static final Comparator<Heard> ORDER = Comparator.comparing(Heard::held).thenComparingDouble(h -> h.distanceSq);
 
     private static void offer(Map<UUID, Heard> heard, Heard h) {
         Heard best = heard.get(h.program.stationId);
-        if (best == null || h.distanceSq < best.distanceSq) {
+        if (best == null || ORDER.compare(h, best) < 0) {
             heard.put(h.program.stationId, h);
         }
     }
@@ -155,29 +175,39 @@ public final class RadioAudioEngine {
             if (d > reach * reach) {
                 continue;
             }
-            offer(heard, new Heard(program, px, py, pz, player.getVolume() / 100F, d, false));
+            offer(heard, new Heard(program, px, py, pz, player.getVolume() / 100F, d, false, range + HYSTERESIS, false));
         }
         // Other mods' radios. Weak signal fades the station out over the last fifth of the range.
         for (PortableRadios.Entry entry : PortableRadios.INSTANCE.entries()) {
             StationProgram program = entry.program;
-            if (entry.signal <= 0 || entry.volume <= 0F || !program.isOnAir()) {
+            if (entry.signal <= 0 || !program.isOnAir() || (entry.volume <= 0F && entry.speakers == null)) {
                 continue;
             }
             float volume = entry.volume * Math.min(1F, entry.signal / 20F);
+            if (entry.speakers != null) {
+                double eyeY = listener.posY + listener.getEyeHeight();
+                double d = entry.soundDistanceSq(listener.posX, eyeY, listener.posZ);
+                double reach = STREAMS.containsKey(program.stationId) ? entry.range + HYSTERESIS : entry.range;
+                if (d <= reach * reach) {
+                    double[] at = entry.soundPosition(listener.posX, eyeY, listener.posZ);
+                    offer(heard, new Heard(program, at[0], at[1], at[2], volume, d, false, entry.range, true));
+                }
+                continue;
+            }
             if (entry.atListener) {
-                offer(heard, new Heard(program, listener.posX, listener.posY + listener.getEyeHeight(), listener.posZ, volume, 0D, true));
+                offer(heard, new Heard(program, listener.posX, listener.posY + listener.getEyeHeight(), listener.posZ, volume, 0D, true, range, false));
                 continue;
             }
             double d = listener.getDistanceSq(entry.x, entry.y, entry.z);
             double reach = STREAMS.containsKey(program.stationId) ? range + HYSTERESIS : range;
             if (d <= reach * reach) {
-                offer(heard, new Heard(program, entry.x, entry.y, entry.z, volume, d, false));
+                offer(heard, new Heard(program, entry.x, entry.y, entry.z, volume, d, false, range + HYSTERESIS, false));
             }
         }
 
         // The closest stations, up to the limit.
         List<Heard> chosen = new ArrayList<>(heard.values());
-        chosen.sort((a, b) -> Double.compare(a.distanceSq, b.distanceSq));
+        chosen.sort(ORDER);
         int limit = TheatricalConfigHandler.RADIO.maxStations;
         Map<UUID, Heard> keep = new HashMap<>();
         for (int i = 0; i < chosen.size() && i < limit; i++) {
@@ -226,8 +256,14 @@ public final class RadioAudioEngine {
                 STREAMS.put(h.program.stationId, stream);
             }
             double distance = Math.sqrt(h.distanceSq);
-            float falloff = h.atListener ? 1F : (float) Math.max(0D, 1D - distance / (range + HYSTERESIS));
+            float falloff = h.atListener ? 1F : (float) Math.max(0D, 1D - distance / h.fadeRange);
             float gain = categoryVolume * h.volume * falloff * h.program.fadeGain(worldTime);
+            if (h.speakers) {
+                // Eases about nine tenths of the way in a quarter of a second.
+                float step = (gain - stream.lastGain) * 0.4F;
+                gain = Math.abs(step) < 0.001F ? gain : stream.lastGain + step;
+            }
+            stream.lastGain = gain;
             boolean ok = stream.update(h.x, h.y, h.z, gain, paused);
             if (!ok) {
                 stream.close();

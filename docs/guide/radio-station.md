@@ -113,6 +113,11 @@ the other. A portable radio plays the station at its holder's ear, a little quie
 coverage, and can show the signal strength, the now-playing text and which frequencies can be
 received where it is.
 
+The same API lets a mod's speaker system, such as a paging panel with ceiling speakers, play a
+station. The signal is received at the panel, so the speakers may be in a basement or anywhere else
+the station does not reach. The mod sets how far its speakers carry, and can silence the program for
+a page and bring it back without the station having to reconnect.
+
 ## Listening
 
 - Each player's game streams the audio itself, so everyone hears the same song at the same point.

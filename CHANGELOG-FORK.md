@@ -31,7 +31,18 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- **Speaker systems from other mods.** `PortableRadio.tuneSpeakers` lets another mod's paging or
+  intercom system play a station over many fixed speakers. The signal is judged at the system's
+  receiver rather than at each speaker, the speakers have a hearing range of their own, and the
+  sound glides between them as the player walks. At volume 0 the station keeps running unheard, so
+  a page can talk over it. `apiVersion()` stays 1; callers look the method up by name.
+
+### Changed
+
+- A radio another mod tunes through `PortableRadio` may be up to 256 blocks from the player
+  (128 before), since a system's receiver can be well away from its speakers. Scans stay at 128.
 
 ## 2026.12.21
 

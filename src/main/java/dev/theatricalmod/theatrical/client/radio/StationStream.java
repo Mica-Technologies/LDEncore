@@ -288,6 +288,9 @@ final class StationStream {
         return false;
     }
 
+    /** The gain of the last tick, for the engine to ease from. Client thread. */
+    float lastGain;
+
     /**
      * Client thread, once a tick: hands decoded audio to OpenAL and places and levels the source.
      * Returns false when the stream can no longer play (the sound system was restarted under it).

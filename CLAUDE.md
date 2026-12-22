@@ -259,7 +259,9 @@ client/radio/           from TheatricalMod.onWorldTick), NOT in their tiles, so 
                         (refuses non-public addresses, redirects included), then JLayer or
                         AdtsReader + JAAD. It never streams while master or Music volume is 0.
                         api/radio/PortableRadio is the reflection-only facade other mods'
-                        hand-held radios call; PortableRadios is its client backend, answered by
+                        hand-held radios and speaker systems (tuneSpeakers) call; apiVersion()
+                        must stay 1 (released CSM accepts nothing else), so add methods and let
+                        callers look them up by name. PortableRadios is its client backend, answered by
                         the server through PortableTunePacket/PortableReceptionPacket.
                         Pair blocks (BlockRadioPair: console sideways, rack/stand mic upwards)
                         place and remove their second cell themselves; only the main cell has a

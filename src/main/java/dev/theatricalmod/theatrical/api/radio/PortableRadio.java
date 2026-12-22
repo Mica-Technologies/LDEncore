@@ -13,7 +13,8 @@ package dev.theatricalmod.theatrical.api.radio;
  * Meant to be called by reflection, behind {@code Loader.isModLoaded("theatrical")}, so the
  * caller needs nothing of LDEncore at compile time: every signature uses only primitives,
  * {@code String}, {@code String[]} and {@code int[]}. Check {@link #apiVersion()} first and refuse
- * a version you do not know; a later version only ever adds methods.
+ * a version you do not know. Methods may be added without a new version, so look an optional one
+ * (such as {@link #tuneSpeakers}) up by name and do without it when it is missing.
  *
  * Every method is for the client thread of a game client. On a dedicated server, or with no
  * world loaded, they do nothing and report no signal. Both the client and the server need an
@@ -21,14 +22,16 @@ package dev.theatricalmod.theatrical.api.radio;
  * every radio simply has no signal.
  *
  * Frequencies are in tenths of a megahertz, FM only, snapped to the odd tenths from 87.9 to
- * 107.9 (879 to 1079). Coverage is judged at the radio's position, which must be within 128
- * blocks of the local player; further away there is no signal.
+ * 107.9 (879 to 1079). Coverage is judged at the radio's position, which must be within 256
+ * blocks of the local player (128 for {@link #receivable}); further away there is no signal.
  */
 public final class PortableRadio {
 
     /** What the client side of LDEncore installs; callers never see it. */
     public interface Backend {
         void tune(String key, int frequencyTenths, float volume01, double x, double y, double z, boolean atListener);
+
+        void tuneSpeakers(String key, int frequencyTenths, float volume01, double rxX, double rxY, double rxZ, double[] speakersXyz, float range);
 
         void release(String key);
 
@@ -49,7 +52,10 @@ public final class PortableRadio {
         backend = b;
     }
 
-    /** 1: tune, release, nowPlaying, signal, receivable. */
+    /**
+     * 1: tune, release, nowPlaying, signal, receivable. {@link #tuneSpeakers} was added later under
+     * the same number, because callers already released accept exactly 1.
+     */
     public static int apiVersion() {
         return 1;
     }
@@ -69,6 +75,30 @@ public final class PortableRadio {
         Backend b = backend;
         if (b != null && key != null) {
             b.tune(key, frequencyTenths, volume01, x, y, z, atListener);
+        }
+    }
+
+    /**
+     * Keeps one receiver with many fixed speakers tuned, such as a paging system: like
+     * {@link #tune}, call it every client tick with the same key, one key for the whole system.
+     * Reception is judged at the receiver, so its speakers may be where no signal reaches.
+     *
+     * The station plays once however many speakers carry it. It is as loud as the nearest speaker
+     * makes it, and is heard from between the speakers in range, so walking along a row of them
+     * glides from one to the next.
+     *
+     * @param volume01    0 to 1. At 0 the station keeps running unheard, so a page can talk over it
+     *                    and the program returns where it would have been; call {@link #release} when
+     *                    the program is off. Changes are smoothed over about a quarter of a second.
+     * @param rxX         where the receiver (or its antenna) is, within 256 blocks of the player
+     * @param speakersXyz x, y, z of each speaker in turn, at most 256 speakers; copied. A call with an
+     *                    empty array, or a length that is not a multiple of 3, is ignored
+     * @param range       how far from a speaker the sound fades to nothing, 2 to 64 blocks
+     */
+    public static void tuneSpeakers(String key, int frequencyTenths, float volume01, double rxX, double rxY, double rxZ, double[] speakersXyz, float range) {
+        Backend b = backend;
+        if (b != null && key != null && speakersXyz != null) {
+            b.tuneSpeakers(key, frequencyTenths, volume01, rxX, rxY, rxZ, speakersXyz, range);
         }
     }
 

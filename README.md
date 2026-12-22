@@ -151,7 +151,7 @@ monitor, and a Live Events tab takes internet radio and HLS streams (`.m3u8`) on
 now-playing text, from a list the server sets (operators may add their own). FM antennas carry it
 over a range set in each antenna's screen, on their own frequency if wanted, so one station can be
 on several frequencies at once; tabletop radios, studio speakers and other mods' portable radios
-(through a small reflection-only API, with no dependency either way) play it, every player hearing
+and speaker systems (through a small reflection-only API, with no dependency either way) play it, every player hearing
 the same moment of the same song. Stations and antennas live in the world's save data, so a radio
 keeps its signal when the studio's or the antenna's chunk unloads. Studio dressing comes with it
 (an on-air console whose mixer screen moves its faders, mics, a headset, a desktop tower, a rack of
