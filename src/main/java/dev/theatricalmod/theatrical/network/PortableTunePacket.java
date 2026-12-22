@@ -30,7 +30,8 @@ import java.util.WeakHashMap;
  */
 public class PortableTunePacket implements IMessage {
 
-    public static final double MAX_DISTANCE = 256D;
+    /** A speaker linked 1024 blocks from its receiver, heard from the 64 blocks a speaker carries at most. */
+    public static final double MAX_DISTANCE = 1088D;
     public static final double MAX_SCAN_DISTANCE = 128D;
     private static final int MAX_ENTRIES = 16;
     private static final long MIN_TICKS_BETWEEN = 4L;

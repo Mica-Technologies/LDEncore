@@ -22,7 +22,7 @@ package dev.theatricalmod.theatrical.api.radio;
  * every radio simply has no signal.
  *
  * Frequencies are in tenths of a megahertz, FM only, snapped to the odd tenths from 87.9 to
- * 107.9 (879 to 1079). Coverage is judged at the radio's position, which must be within 256
+ * 107.9 (879 to 1079). Coverage is judged at the radio's position, which must be within 1088
  * blocks of the local player (128 for {@link #receivable}); further away there is no signal.
  */
 public final class PortableRadio {
@@ -90,8 +90,8 @@ public final class PortableRadio {
      * @param volume01    0 to 1. At 0 the station keeps running unheard, so a page can talk over it
      *                    and the program returns where it would have been; call {@link #release} when
      *                    the program is off. Changes are smoothed over about a quarter of a second.
-     * @param rxX         where the receiver (or its antenna) is, within 256 blocks of the player
-     * @param speakersXyz x, y, z of each speaker in turn, at most 256 speakers; copied. A call with an
+     * @param rxX         where the receiver (or its antenna) is, within 1088 blocks of the player
+     * @param speakersXyz x, y, z of each speaker in turn, at most 512 speakers; copied. A call with an
      *                    empty array, or a length that is not a multiple of 3, is ignored
      * @param range       how far from a speaker the sound fades to nothing, 2 to 64 blocks
      */

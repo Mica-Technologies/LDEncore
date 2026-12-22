@@ -41,7 +41,7 @@ branch carries the canonical copy of its own section.
 
 ### Changed
 
-- A radio another mod tunes through `PortableRadio` may be up to 256 blocks from the player
+- A radio another mod tunes through `PortableRadio` may be up to 1088 blocks from the player
   (128 before), since a system's receiver can be well away from its speakers. Scans stay at 128.
 
 ## 2026.12.21

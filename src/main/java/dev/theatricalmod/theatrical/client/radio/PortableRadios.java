@@ -45,7 +45,7 @@ public final class PortableRadios implements PortableRadio.Backend {
     private static final int SCAN_QUERY_TICKS = 20;
     public static final int MAX_RADIOS = 16;
     public static final int MAX_KEY = 64;
-    private static final int MAX_SPEAKERS = 256;
+    private static final int MAX_SPEAKERS = 512;
     private static final float MIN_SPEAKER_RANGE = 2F;
     private static final float MAX_SPEAKER_RANGE = 64F;
 
