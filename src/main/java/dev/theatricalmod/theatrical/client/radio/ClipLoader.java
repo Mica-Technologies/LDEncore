@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
 /**
- * Background work on a station's clips: fetching the next Legal ID before the hour strikes, and
+ * Background work on a station's clips: fetching what is about to play before it is due, and
  * measuring a new recording or spoken line, since the server runs the log but never touches audio.
  * One thread, so it never competes with what is playing. Called from the client thread.
  */
@@ -72,7 +72,7 @@ public final class ClipLoader {
                     RadioCache.fetchClip(clip, () -> false);
                 }
             } catch (Exception | LinkageError e) {
-                TheatricalMod.LOGGER.warn("Radio: could not get the next Legal ID ready: {}", e.toString());
+                TheatricalMod.LOGGER.warn("Radio: could not fetch what plays next: {}", e.toString());
             }
         });
     }

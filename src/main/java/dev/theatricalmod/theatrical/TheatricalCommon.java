@@ -81,4 +81,11 @@ public class TheatricalCommon {
     public void onPortableReception(java.util.List<dev.theatricalmod.theatrical.radio.StationProgram> programs,
                                     int[] signals, @Nullable int[] scan) {
     }
+
+    /**
+     * Called on the client with a frame of voice from a station's microphone; an empty one tells
+     * whoever is talking that it is closed. Fork addition; the server has nothing to do.
+     */
+    public void onStationVoice(java.util.UUID station, int mic, byte[] frame) {
+    }
 }

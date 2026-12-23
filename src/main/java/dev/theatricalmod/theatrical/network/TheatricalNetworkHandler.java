@@ -20,7 +20,8 @@
  *     handshake is skipped, since the connection cannot carry a mod packet yet;
  *   - fork-added messages take ids from 12 up (desk options, LED fixture settings and aim,
  *     the moving head's room mode, the radio station's playout, receiver, transmitter and
- *     mixer screens, and the coverage queries for other mods' portable radios).
+ *     mixer screens, the coverage queries for other mods' portable radios, and the radio
+ *     station's microphone and logo).
  */
 package dev.theatricalmod.theatrical.network;
 
@@ -38,6 +39,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.handshake.NetworkDispatcher;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 
@@ -72,6 +74,9 @@ public final class TheatricalNetworkHandler {
         MAIN.registerMessage(ConsoleFaderPacket.Handler.class, ConsoleFaderPacket.class, 19, Side.SERVER);
         MAIN.registerMessage(PortableTunePacket.Handler.class, PortableTunePacket.class, 20, Side.SERVER);
         MAIN.registerMessage(PortableReceptionPacket.Handler.class, PortableReceptionPacket.class, 21, Side.CLIENT);
+        MAIN.registerMessage(VoiceUpPacket.Handler.class, VoiceUpPacket.class, 22, Side.SERVER);
+        MAIN.registerMessage(VoiceDownPacket.Handler.class, VoiceDownPacket.class, 23, Side.CLIENT);
+        MAIN.registerMessage(StationLogoPacket.Handler.class, StationLogoPacket.class, 24, Side.SERVER);
     }
 
     /**
@@ -97,6 +102,13 @@ public final class TheatricalNetworkHandler {
                     playerMP.connection.sendPacket(MAIN.getPacketFrom(packet));
                 }
             }
+        }
+    }
+
+    /** Sends one player a message on their own connection; see {@link #sendProviderUniverse} for why not sendTo. */
+    public static void sendToPlayer(EntityPlayerMP player, IMessage message) {
+        if (MAIN != null && isReadyForModPackets(player)) {
+            player.connection.sendPacket(MAIN.getPacketFrom(message));
         }
     }
 

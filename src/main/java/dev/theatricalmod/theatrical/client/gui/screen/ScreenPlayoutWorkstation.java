@@ -9,11 +9,15 @@ import dev.theatricalmod.theatrical.client.gui.container.ContainerRadio;
 import dev.theatricalmod.theatrical.client.radio.ClipLoader;
 import dev.theatricalmod.theatrical.client.radio.RadioAudioEngine;
 import dev.theatricalmod.theatrical.client.radio.SpeechBridge;
+import dev.theatricalmod.theatrical.client.radio.StationLogos;
+import dev.theatricalmod.theatrical.client.radio.StudioMicrophone;
 import dev.theatricalmod.theatrical.network.StationActionPacket;
 import dev.theatricalmod.theatrical.network.StationActionPacket.Action;
+import dev.theatricalmod.theatrical.network.StationLogoPacket;
 import dev.theatricalmod.theatrical.network.TheatricalNetworkHandler;
 import dev.theatricalmod.theatrical.radio.AdBreak;
 import dev.theatricalmod.theatrical.radio.Cart;
+import dev.theatricalmod.theatrical.radio.HourTime;
 import dev.theatricalmod.theatrical.radio.LiveStreams;
 import dev.theatricalmod.theatrical.radio.RadioCatalog;
 import dev.theatricalmod.theatrical.radio.RadioStation;
@@ -22,11 +26,11 @@ import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -36,10 +40,12 @@ import java.util.List;
  * The playout workstation's screen: "Encore AirDeck", an operator's view of a radio station in the
  * layout broadcast playout software uses. Across the top, what is on air, a big countdown to its
  * end and the bar of its progress, with Auto, Fade/Stop and Stop After. Below, the next item and
- * Go. Then the tabs: the show log, eight hot buttons, the library to build the log from, Live
- * Events (internet streams), Spots (the station's own recordings), Breaks (named sets of spots) and
- * AutoSweep (the hourly Legal ID). Along the bottom, the station's call sign and frequency and the
- * station clock.
+ * Go. Then three tabs: Live (the show log), Hot Buttons, and Special Events (the studio's microphone
+ * and internet streams).
+ *
+ * The bar along the bottom has the station's logo, name, the temperature outside and its clock, and
+ * two buttons that open the pages behind the show: Menu (AutoSweep and the station's own settings)
+ * and Catalog (the library, spots and breaks the log is built from).
  *
  * Every control is a coloured pad drawn here rather than a vanilla button, to read like a
  * broadcast console's touchscreen. Every change goes to the server as a {@link StationActionPacket};
@@ -47,19 +53,23 @@ import java.util.List;
  */
 public class ScreenPlayoutWorkstation extends GuiContainer {
 
-    private static final int W = 300;
-    private static final int H = 226;
+    private static final int W = 316;
+    private static final int H = 236;
     private static final int ROW = 10;
-    private static final int LIST_TOP = 108;
+    private static final int TABS_Y = 84;
+    private static final int LIST_TOP = 100;
     private static final int LIST_ROWS = 7;
-    /** Live Events: rows of streams (the address fields take the rest). */
+    /** Two rows of controls under a full list, and a line of text under those. */
+    private static final int ROW1 = LIST_TOP + LIST_ROWS * ROW + 3;
+    private static final int ROW2 = ROW1 + 14;
+    private static final int STATUS = ROW2 + 15;
+    private static final int FOOTER = 24;
+    /** Special Events: the streams, under the microphone. */
+    private static final int LIVE_TOP = LIST_TOP + 30;
     private static final int LIVE_ROWS = 4;
-    /** Second row of controls under a full list. */
-    private static final int ROW2 = LIST_TOP + LIST_ROWS * ROW + 17;
     /** Breaks: the list of breaks, left of the chosen break's items. */
-    private static final int BREAK_LIST_W = 96;
+    private static final int BREAK_LIST_W = 104;
     private static final int ID_ROWS = 3;
-    private static final int[] LIVE_MINUTES = {5, 10, 15, 30, 60, 120, 240};
 
     private static final int BG = 0xFFE9E5B4;
     private static final int PANEL = 0xFFF4F1CF;
@@ -75,13 +85,25 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
     private static final int ROW_ON_AIR = 0xFFF2D95C;
     private static final int ROW_CUED = 0xFF9FD7B2;
     private static final int ROW_SELECTED = 0xFFB9D4E8;
+    /** Drawn round the chosen log row, so it shows on the rows on air and cued too. */
+    private static final int SELECTED_EDGE = 0xFF1F4E79;
     private static final int TAB_ON = 0xFF3D7DA3;
     private static final int TAB_OFF = 0xFFC9C4A0;
     private static final int PAD = 0xFFD8D3A8;
     private static final int STREAM = 0xFF7A4FA3;
     private static final int SPOT = 0xFF9A5B13;
 
-    private enum Tab { LOG, HOT, LIBRARY, LIVE, SPOTS, BREAKS, SWEEP }
+    private enum Page {
+        LIVE, HOT, EVENTS, SWEEP, STATION, LIBRARY, SPOTS, BREAKS;
+
+        boolean isMenu() {
+            return this == SWEEP || this == STATION;
+        }
+
+        boolean isCatalog() {
+            return ordinal() >= LIBRARY.ordinal();
+        }
+    }
 
     /** A clickable pad: its box in screen-relative pixels and what it does. */
     private static final class Pad {
@@ -106,34 +128,49 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
     private final ContainerRadio<TileEntityPlayoutWorkstation> container;
     private final List<Pad> pads = new ArrayList<>();
-    private Tab tab = Tab.LOG;
-    private int scroll = 0;
-    private int selected = -1;
+    private Page page = Page.LIVE;
+    /** The tab, menu page and catalog page last shown, to go back to. */
+    private Page lastTab = Page.LIVE;
+    private Page lastMenu = Page.SWEEP;
+    private Page lastCatalog = Page.LIBRARY;
+    /**
+     * How far each page is scrolled and the row chosen on it, or -1. On the Live page that is also
+     * the row new ones go after.
+     */
+    private final int[] scrolls = new int[Page.values().length];
+    private final int[] picks = new int[Page.values().length];
+    /** Until then the chosen log row may be one the server has yet to add. */
+    private long newRowUntil;
+    private boolean scrolledToAir;
     private int hotSlot = 0;
-    private int liveMinutes = 3;
     private GuiTextField callSign;
+    private GuiTextField logoSource;
+    private GuiTextField rowLength;
+    private GuiTextField liveLength;
     private GuiTextField streamName;
     private GuiTextField streamUrl;
     private GuiTextField breakName;
     private GuiTextField breakTimes;
     private GuiTextField idText;
-    /** The log row new rows go after, chosen on the Log tab; -1 adds at the end. */
-    private int logRow = -1;
-    /** The break the Breaks tab shows and the Library and Spots tabs add to, by id; 0 for none. */
+    /** The row and length {@link #rowLength} was last filled in from. */
+    private String rowLengthOf = "";
+    /** The break the Breaks page shows and the Library and Spots pages add to, by id; 0 for none. */
     private int breakId;
     private int breakScroll;
     /** The spoken ID whose words are in {@link #idText}, or 0 while writing a new one. */
     private int editingId;
     private String idVoice = "";
-    /** What became of the last address added, shown on the Spots tab. */
+    /** What became of the last address added, shown on the Spots page. */
     private String spotStatus = "";
     private boolean addingSpot;
+    private String logoStatus = "";
 
     public ScreenPlayoutWorkstation(ContainerRadio<TileEntityPlayoutWorkstation> container) {
         super(container);
         this.container = container;
         this.xSize = W;
         this.ySize = H;
+        Arrays.fill(picks, -1);
     }
 
     @Override
@@ -141,23 +178,26 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
         super.initGui();
         Keyboard.enableRepeatEvents(true);
         TileEntityPlayoutWorkstation tile = container.blockEntity;
-        callSign = new GuiTextField(0, fontRenderer, guiLeft + 30, guiTop + H - 13, 48, 10);
-        callSign.setMaxStringLength(RadioStation.MAX_CALL_SIGN);
-        callSign.setEnableBackgroundDrawing(false);
-        callSign.setTextColor(0xFFFFFF);
+        callSign = field(0, 70, LIST_TOP + 5, 60, RadioStation.MAX_CALL_SIGN);
         callSign.setText(tile == null ? "" : tile.getCallSign());
-        int fy = guiTop + LIST_TOP + LIVE_ROWS * ROW + 18;
-        streamName = new GuiTextField(1, fontRenderer, guiLeft + 36, fy, 70, 11);
-        streamName.setMaxStringLength(LiveStreams.MAX_NAME);
-        streamUrl = new GuiTextField(2, fontRenderer, guiLeft + 140, fy, 112, 11);
-        streamUrl.setMaxStringLength(LiveStreams.MAX_URL);
-        breakName = new GuiTextField(3, fontRenderer, guiLeft + 32, guiTop + ROW2, 66, 11);
-        breakName.setMaxStringLength(AdBreak.MAX_NAME);
-        breakTimes = new GuiTextField(4, fontRenderer, guiLeft + 166, guiTop + ROW2, 54, 11);
-        breakTimes.setMaxStringLength(16);
-        idText = new GuiTextField(5, fontRenderer, guiLeft + 5, guiTop + LIST_TOP + ID_ROWS * ROW + 33, 290, 11);
-        idText.setMaxStringLength(Cart.MAX_TEXT);
+        rowLength = field(6, 100, ROW2, 44, 8);
+        rowLengthOf = "";
+        String length = liveLength == null ? "10:00" : liveLength.getText();
+        liveLength = field(7, 108, ROW1, 44, 8);
+        liveLength.setText(length);
+        streamName = field(1, 36, ROW2, 74, LiveStreams.MAX_NAME);
+        streamUrl = field(2, 140, ROW2, 126, LiveStreams.MAX_URL);
+        breakName = field(3, 32, ROW2, 72, AdBreak.MAX_NAME);
+        breakTimes = field(4, 146, ROW2, 98, 30);
+        idText = field(5, 5, LIST_TOP + ID_ROWS * ROW + 33, W - 10, Cart.MAX_TEXT);
+        logoSource = field(8, 70, LIST_TOP + 56, 136, LiveStreams.MAX_URL);
         showBreakFields();
+    }
+
+    private GuiTextField field(int id, int x, int y, int w, int max) {
+        GuiTextField field = new GuiTextField(id, fontRenderer, guiLeft + x, guiTop + y, w, 11);
+        field.setMaxStringLength(max);
+        return field;
     }
 
     @Override
@@ -184,45 +224,77 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
     private void sendCallSign() {
         TileEntityPlayoutWorkstation tile = container.blockEntity;
-        if (tile != null && callSign != null && !callSign.getText().trim().isEmpty()
+        if (tile != null && page == Page.STATION && !callSign.getText().trim().isEmpty()
                 && !callSign.getText().trim().equalsIgnoreCase(tile.getCallSign())) {
             send(Action.SET_CALL_SIGN, 0, 0, callSign.getText());
         }
     }
 
-    private List<GuiTextField> tabFields() {
+    private List<GuiTextField> pageFields() {
         TileEntityPlayoutWorkstation tile = container.blockEntity;
-        switch (tab) {
-            case LIVE:
+        boolean editor = tile != null && mayEditStreams(tile);
+        switch (page) {
+            case LIVE: {
+                RadioStation.LogItem item = tile == null || tile.station() == null ? null : pickedRow(tile.station());
+                return item == null || item.kind == RadioStation.LogItem.Kind.SWEEP ? Collections.emptyList()
+                        : Collections.singletonList(rowLength);
+            }
+            case EVENTS:
+                return editor ? Arrays.asList(liveLength, streamName, streamUrl) : Collections.singletonList(liveLength);
             case SPOTS:
-                return tile != null && mayEditStreams(tile) ? Arrays.asList(streamName, streamUrl) : Collections.emptyList();
+                return editor && spotStatus.isEmpty() ? Arrays.asList(streamName, streamUrl) : Collections.emptyList();
             case BREAKS:
                 return breakId == 0 ? Collections.emptyList() : Arrays.asList(breakName, breakTimes);
             case SWEEP:
                 return Collections.singletonList(idText);
+            case STATION:
+                return editor ? Arrays.asList(callSign, logoSource) : Collections.singletonList(callSign);
             default:
                 return Collections.emptyList();
         }
     }
 
-    /** What Enter does in a tab's fields. */
-    private void submitFields() {
-        switch (tab) {
-            case LIVE:
-                addStream();
-                break;
-            case SPOTS:
+    /** What Enter does in one of a page's fields. */
+    private void submit(GuiTextField field) {
+        if (field == rowLength) {
+            setRowLength();
+        } else if (field == streamName || field == streamUrl) {
+            if (page == Page.SPOTS) {
                 addSpot();
-                break;
-            case BREAKS:
-                saveBreak();
-                break;
-            case SWEEP:
-                speakId();
-                break;
-            default:
-                break;
+            } else {
+                addStream();
+            }
+        } else if (field == breakName || field == breakTimes) {
+            saveBreak();
+        } else if (field == idText) {
+            speakId();
+        } else if (field == callSign) {
+            sendCallSign();
+        } else if (field == logoSource) {
+            setLogo();
         }
+    }
+
+    private int picked() {
+        return picks[page.ordinal()];
+    }
+
+    private void pick(int row) {
+        picks[page.ordinal()] = row;
+    }
+
+    private int scroll() {
+        return scrolls[page.ordinal()];
+    }
+
+    /** The log row new rows go after; -1 adds at the end. */
+    private int logRow() {
+        return picks[Page.LIVE.ordinal()];
+    }
+
+    private RadioStation.LogItem pickedRow(RadioStation station) {
+        int row = logRow();
+        return row >= 0 && row < station.getLog().size() ? station.getLog().get(row) : null;
     }
 
     private boolean mayEditStreams(TileEntityPlayoutWorkstation tile) {
@@ -258,12 +330,11 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
             }
         }
         long now = mc.world.getTotalWorldTime();
-        RadioCatalog catalog = RadioCatalog.get();
         StationProgram program = station.getProgram();
 
         // Title bar.
         drawRect(x, y, x + W, y + 11, TITLE_BAR);
-        String title = station.getCallSign().toLowerCase(java.util.Locale.ROOT) + "-fm-airdeck | Encore AirDeck 1.2 | "
+        String title = station.getCallSign().toLowerCase(java.util.Locale.ROOT) + "-fm-airdeck | Encore AirDeck 2.0 | "
                 + StationProgram.formatFrequency(station.getFrequency()) + " FM";
         fontRenderer.drawString(title, x + 4, y + 2, 0xFFFFFF);
         boolean heard = RadioAudioEngine.isPlaying(program.stationId);
@@ -272,23 +343,25 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
         // On air.
         drawRect(x + 3, y + 14, x + W - 3, y + 58, PANEL);
-        if (program.isOnAir()) {
+        String mic = program.isMicOpen() ? "Mic: " + program.mic : "";
+        if (program.hasProgramme()) {
             long elapsedMs = Math.max(0L, (now - station.getAirStart()) * 50L);
             long end = station.getAirEnd();
-            String heading = program.isLive() ? RadioAudioEngine.streamTitle(program.stationId) : "";
+            String heading = !mic.isEmpty() ? mic : program.isLive() ? RadioAudioEngine.streamTitle(program.stationId) : "";
             fontRenderer.drawString(trim(program.title(), 150), x + 8, y + 18, TEXT);
-            String state = station.getFadeTick() >= 0 ? "Fading..." : program.isLive() ? "Live stream" + (end < 0 ? " (until stopped)" : "")
+            boolean fading = station.isFading(now);
+            String state = fading ? "Fading..." : program.isLive() ? "Live stream" + (end < 0 ? " (until stopped)" : "")
                     : station.getAirEvent().isEmpty() ? "On air" : station.getAirEvent();
-            fontRenderer.drawString(state, x + 8, y + 29, station.getFadeTick() >= 0 ? RED : program.isLive() ? STREAM : GREEN);
+            fontRenderer.drawString(trim(state, 150), x + 8, y + 29, fading ? RED : program.isLive() ? STREAM : GREEN);
             if (!heading.isEmpty()) {
-                fontRenderer.drawString(trim(heading, 192), x + 8, y + 47, TEXT_DIM);
+                fontRenderer.drawString(trim(heading, 200), x + 8, y + 47, mic.isEmpty() ? TEXT_DIM : RED);
             }
             if (end > station.getAirStart()) {
                 long lengthMs = (end - station.getAirStart()) * 50L;
                 long remaining = Math.max(0L, lengthMs - elapsedMs);
                 bigClock(clock(remaining), x, y, GREEN);
                 int barX = x + 8;
-                int barW = 192;
+                int barW = 206;
                 int done = (int) (barW * Math.min(1D, elapsedMs / (double) Math.max(1L, lengthMs)));
                 drawRect(barX, y + 41, barX + done, y + 45, 0xFF3FA65A);
                 drawRect(barX + done, y + 41, barX + barW, y + 45, 0xFFD9534F);
@@ -299,47 +372,56 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
                 // A stream taken live counts up instead.
                 bigClock(clock(elapsedMs), x, y, STREAM);
             }
+        } else if (!mic.isEmpty()) {
+            fontRenderer.drawString("Microphone on air", x + 8, y + 18, TEXT);
+            fontRenderer.drawString(mic, x + 8, y + 29, RED);
+            fontRenderer.drawString("Go starts the log under it.", x + 8, y + 47, TEXT_DIM);
         } else {
             fontRenderer.drawString("Off air", x + 8, y + 18, TEXT_DIM);
             fontRenderer.drawString("Press Go to start the log", x + 8, y + 29, TEXT_DIM);
         }
-        pad(x + 206, y + 17, 28, 26, station.isAuto() ? PURPLE : PURPLE_OFF, "Auto", 0xFFFFFF, () -> send(Action.TOGGLE_AUTO));
-        pad(x + 236, y + 17, 28, 26, 0xFF3B3B5C, "", 0xFFFFFF, () -> send(Action.FADE_STOP));
-        pad(x + 266, y + 17, 28, 26, station.isStopAfter() ? SALMON_ON : SALMON, "", 0xFFFFFF, () -> send(Action.TOGGLE_STOP_AFTER));
-        centred("Fade", x + 250, y + 21, 0xFFFFFF);
-        centred("Stop", x + 250, y + 32, 0xFFFFFF);
-        centred("Stop", x + 280, y + 21, 0xFFFFFF);
-        centred("After", x + 280, y + 32, 0xFFFFFF);
+        pad(x + 219, y + 17, 29, 26, station.isAuto() ? PURPLE : PURPLE_OFF, "Auto", 0xFFFFFF, () -> send(Action.TOGGLE_AUTO));
+        pad(x + 250, y + 17, 29, 26, 0xFF3B3B5C, "", 0xFFFFFF, () -> send(Action.FADE_STOP));
+        pad(x + 281, y + 17, 29, 26, station.isStopAfter() ? SALMON_ON : SALMON, "", 0xFFFFFF, () -> send(Action.TOGGLE_STOP_AFTER));
+        centred("Fade", x + 265, y + 21, 0xFFFFFF);
+        centred("Stop", x + 265, y + 32, 0xFFFFFF);
+        centred("Stop", x + 296, y + 21, 0xFFFFFF);
+        centred("After", x + 296, y + 32, 0xFFFFFF);
 
         // Next.
-        drawRect(x + 3, y + 61, x + W - 3, y + 92, PANEL);
+        drawRect(x + 3, y + 60, x + W - 3, y + 81, PANEL);
         RadioStation.LogItem next = station.getCuedItem();
-        fontRenderer.drawString("Next", x + 8, y + 64, TEXT_DIM);
-        fontRenderer.drawString(next == null ? "(log is empty)" : trim(station.itemTitle(next), 190), x + 8, y + 75, next == null ? TEXT : itemColour(next));
-        if (next != null) {
-            fontRenderer.drawString(clock(station.itemTicks(next) * 50L), x + 200, y + 75, TEXT_DIM);
+        fontRenderer.drawString("Next", x + 8, y + 67, TEXT_DIM);
+        fontRenderer.drawString(next == null ? "(log is empty)" : trim(station.itemTitle(next), 166), x + 36, y + 67, next == null ? TEXT : itemColour(next));
+        if (next != null && next.kind != RadioStation.LogItem.Kind.MUSIC) {
+            String length = clock(station.itemTicks(next) * 50L);
+            fontRenderer.drawString(length, x + 242 - fontRenderer.getStringWidth(length), y + 67, TEXT_DIM);
         }
-        pad(x + 240, y + 64, 54, 25, GREEN, "Go", 0xFFFFFF, () -> send(Action.GO));
+        pad(x + 250, y + 62, 60, 17, GREEN, "Go", 0xFFFFFF, () -> send(Action.GO));
 
-        // Tabs.
-        int tx = tab(x + 3, y + 95, 26, "Log", Tab.LOG);
-        tx = tab(tx, y + 95, 24, "Hot", Tab.HOT);
-        tx = tab(tx, y + 95, 42, "Library", Tab.LIBRARY);
-        tx = tab(tx, y + 95, 62, "Live Events", Tab.LIVE);
-        tx = tab(tx, y + 95, 34, "Spots", Tab.SPOTS);
-        tx = tab(tx, y + 95, 40, "Breaks", Tab.BREAKS);
-        tab(tx, y + 95, 60, "AutoSweep", Tab.SWEEP);
+        // Tabs, and at the right the pages of the Menu or the Catalog while one of them is open.
+        int tx = tab(x + 3, 44, "Live", Page.LIVE);
+        tx = tab(tx, 66, "Hot Buttons", Page.HOT);
+        tab(tx, 84, "Special Events", Page.EVENTS);
+        if (page.isMenu()) {
+            tx = tab(x + W - 3 - 107, 58, "AutoSweep", Page.SWEEP);
+            tab(tx, 48, "Station", Page.STATION);
+        } else if (page.isCatalog()) {
+            tx = tab(x + W - 3 - 114, 42, "Library", Page.LIBRARY);
+            tx = tab(tx, 32, "Spots", Page.SPOTS);
+            tab(tx, 38, "Breaks", Page.BREAKS);
+        }
 
         drawRect(x + 3, y + LIST_TOP - 1, x + W - 3, y + LIST_TOP + LIST_ROWS * ROW + 1, 0xFFFFFFF0);
-        switch (tab) {
-            case LOG:
+        switch (page) {
+            case LIVE:
                 drawLog(station, x, y, now);
                 break;
             case HOT:
-                drawHot(station, x, y, catalog);
+                drawHot(station, x, y);
                 break;
-            case LIVE:
-                drawLive(tile, station, x, y);
+            case EVENTS:
+                drawEvents(tile, station, x, y);
                 break;
             case SPOTS:
                 drawSpots(tile, station, x, y);
@@ -348,30 +430,43 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
                 drawBreaks(station, x, y);
                 break;
             case SWEEP:
-                drawSweep(station, x, y);
+                drawSweep(station, x, y, now);
+                break;
+            case STATION:
+                drawStation(tile, station, x, y);
                 break;
             case LIBRARY:
             default:
-                drawLibrary(station, x, y, catalog);
+                drawLibrary(station, x, y, RadioCatalog.get());
                 break;
         }
+        drawFooter(tile, station, x, y + H - FOOTER, now);
+    }
 
-        // Footer: call sign, frequency, clock.
-        drawRect(x, y + H - 16, x + W, y + H, TITLE_BAR);
-        fontRenderer.drawString("Call", x + 4, y + H - 13, 0xBFD6DD);
-        drawRect(x + 28, y + H - 15, x + 80, y + H - 2, 0xFF1C3F49);
-        callSign.drawTextBox();
-        pad(x + 86, y + H - 15, 12, 13, PAD, "-", TEXT, () -> send(Action.SET_FREQUENCY, station.getFrequency() - 2));
-        String freq = StationProgram.formatFrequency(station.getFrequency()) + " FM";
-        fontRenderer.drawString(freq, x + 102, y + H - 12, 0xFFFFFF);
-        pad(x + 148, y + H - 15, 12, 13, PAD, "+", TEXT, () -> send(Action.SET_FREQUENCY, station.getFrequency() + 2));
-        String time = worldClock(mc.world.getWorldTime());
-        fontRenderer.drawString(time, x + W - 6 - fontRenderer.getStringWidth(time), y + H - 12, 0xFFFFFF);
+    /** Menu, the station, the weather and the time, Catalog. */
+    private void drawFooter(TileEntityPlayoutWorkstation tile, RadioStation station, int x, int y, long now) {
+        drawRect(x, y, x + W, y + FOOTER, TITLE_BAR);
+        pad(x + 3, y + 3, 40, 18, page.isMenu() ? TAB_ON : GREEN, "Menu", 0xFFFFFF, () -> show(page.isMenu() ? lastTab : lastMenu));
+        int left = x + 48;
+        int logo = StationLogos.draw(station.getLogo(), left, y + 2, 40, 20, false);
+        left += logo == 0 ? 0 : logo + 5;
+        fontRenderer.drawString(station.getCallSign(), left, y + 3, 0xFFFFFF);
+        fontRenderer.drawString(StationProgram.formatFrequency(station.getFrequency()) + " FM", left, y + 13, 0xBFD6DD);
+        String time = timeOfDay(station.localTime(now), true);
+        int right = x + W - 58 - fontRenderer.getStringWidth(time);
+        fontRenderer.drawString(time, right, y + 8, 0xFFFFFF);
+        String outside = tile.temperatureText();
+        if (!outside.isEmpty()) {
+            int w = Math.max(fontRenderer.getStringWidth("Outside"), fontRenderer.getStringWidth(outside));
+            centred("Outside", right - 14 - w / 2, y + 3, 0xBFD6DD);
+            centred(outside, right - 14 - w / 2, y + 13, 0xFFFFFF);
+        }
+        pad(x + W - 51, y + 3, 48, 18, page.isCatalog() ? TAB_ON : GREEN, "Catalog", 0xFFFFFF, () -> show(page.isCatalog() ? lastTab : lastCatalog));
     }
 
     private void bigClock(String text, int x, int y, int colour) {
         GlStateManager.pushMatrix();
-        GlStateManager.translate(x + 200 - fontRenderer.getStringWidth(text) * 2, y + 16, 0);
+        GlStateManager.translate(x + 214 - fontRenderer.getStringWidth(text) * 2, y + 16, 0);
         GlStateManager.scale(2F, 2F, 1F);
         fontRenderer.drawString(text, 0, 0, colour);
         GlStateManager.popMatrix();
@@ -379,92 +474,153 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
     private void drawLog(RadioStation station, int x, int y, long now) {
         List<RadioStation.LogItem> log = station.getLog();
-        // Estimated start of each row: the on-air item's own start, then one after another.
-        long[] starts = new long[log.size()];
-        boolean[] scheduled = new boolean[log.size()];
+        RadioStation.Schedule schedule = station.schedule(now);
         int onAir = station.getOnAirLogIndex();
-        long t = now;
-        long end = station.getLogResumeTick();
-        if (end >= 0) {
-            t = end;
+        if (!scrolledToAir) {
+            // Open on what is happening, not on the top of a long log.
+            scrolledToAir = true;
+            scrolls[Page.LIVE.ordinal()] = Math.max(0, (onAir >= 0 ? onAir : station.getCue()) - 1);
         }
-        int first = onAir >= 0 ? onAir : Math.max(0, station.getCue());
-        if (onAir >= 0) {
-            starts[onAir] = station.getAirStart();
+        if (picked() >= log.size() && now > newRowUntil) {
+            pick(log.size() - 1);
         }
-        boolean open = station.getProgram().isOnAir() && end < 0;
-        for (int i = 0; i < log.size() && !open; i++) {
-            int index = (first + (onAir >= 0 ? 1 : 0) + i) % Math.max(1, log.size());
-            if (index == onAir) {
-                break;
-            }
-            starts[index] = t;
-            scheduled[index] = true;
-            t += station.itemTicks(log.get(index));
+        clampScroll(log.size() + (now <= newRowUntil ? 1 : 0), LIST_ROWS);
+        if (log.isEmpty()) {
+            fontRenderer.drawString("The log is empty. Add to it from the Catalog.", x + 7, y + LIST_TOP + 2, TEXT_DIM);
         }
-        clampScroll(log.size(), LIST_ROWS);
         for (int row = 0; row < LIST_ROWS; row++) {
-            int index = scroll + row;
+            int index = scroll() + row;
             if (index >= log.size()) {
                 break;
             }
             int ry = y + LIST_TOP + row * ROW;
-            int colour = index == onAir ? ROW_ON_AIR : index == station.getCue() ? ROW_CUED : index == selected ? ROW_SELECTED : 0;
+            boolean chosen = index == picked();
+            int colour = index == onAir ? ROW_ON_AIR : index == station.getCue() ? ROW_CUED : chosen ? ROW_SELECTED : 0;
+            if (chosen) {
+                drawRect(x + 4, ry, x + W - 8, ry + ROW, SELECTED_EDGE);
+            }
             if (colour != 0) {
-                drawRect(x + 4, ry, x + W - 4, ry + ROW, colour);
+                int in = chosen ? 1 : 0;
+                drawRect(x + 4 + in, ry + in, x + W - 8 - in, ry + ROW - in, colour);
             }
             RadioStation.LogItem item = log.get(index);
-            // When the row starts, counted down in real time.
-            String when = index == onAir ? "ON AIR" : scheduled[index] ? "+" + clock(Math.max(0L, starts[index] - now) * 50L) : "";
+            boolean music = item.kind == RadioStation.LogItem.Kind.MUSIC;
+            String when = index == onAir ? "ON AIR" : schedule.starts[index] < 0 ? "" : timeOfDay(station.localTime(schedule.starts[index]), false);
             fontRenderer.drawString(when, x + 7, ry + 1, index == onAir ? RED : TEXT_DIM);
-            int textColour = index == onAir ? TEXT : itemColour(item);
-            fontRenderer.drawString(trim((item.isLive() ? "[Live] " : "") + station.itemTitle(item), 170), x + 56, ry + 1, textColour);
-            String length = clock(station.itemTicks(item) * 50L);
-            fontRenderer.drawString(length, x + 250 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
-            final int clicked = index;
-            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 8, ROW, () -> {
-                // Clicking the chosen row again lets go of it.
-                selected = selected == clicked ? -1 : clicked;
-                logRow = selected;
-            }));
+            // A row held to a length of its own is marked.
+            boolean held = item.seconds > 0 && !music && !item.isLive();
+            String length = music && index == onAir ? clock(Math.max(0L, station.getLogResumeTick() - now) * 50L)
+                    : (held ? "=" : "") + clock(schedule.ticks[index] * 50L);
+            int lengthX = x + W - 12 - fontRenderer.getStringWidth(length);
+            fontRenderer.drawString(trim((item.isLive() ? "[Live] " : "") + station.itemTitle(item), lengthX - x - 62), x + 56, ry + 1,
+                    index == onAir ? TEXT : itemColour(item));
+            fontRenderer.drawString(length, lengthX, ry + 1, held ? TEXT : TEXT_DIM);
+            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 12, ROW, () -> pick(index)));
         }
-        scrollBar(x, y, log.size(), LIST_ROWS);
-        if (logRow >= log.size()) {
-            logRow = -1;
+        scrollBar(x, y + LIST_TOP, log.size(), LIST_ROWS);
+
+        int by = y + ROW1;
+        int chosen = picked();
+        RadioStation.LogItem item = pickedRow(station);
+        boolean any = item != null;
+        pad(x + 4, by, 28, 12, PAD, "Cue", TEXT, any, () -> send(Action.LOG_CUE, chosen));
+        pad(x + 34, by, 22, 12, PAD, "Up", TEXT, chosen > 0, () -> {
+            send(Action.LOG_UP, chosen);
+            pick(chosen - 1);
+        });
+        pad(x + 58, by, 32, 12, PAD, "Down", TEXT, any && chosen < log.size() - 1, () -> {
+            send(Action.LOG_DOWN, chosen);
+            pick(chosen + 1);
+        });
+        // The row that moves up into its place is chosen next, so a run of rows goes click by click.
+        pad(x + 92, by, 46, 12, SALMON, "Remove", 0xFFFFFF, any, () -> {
+            send(Action.LOG_REMOVE, chosen);
+            pick(Math.min(chosen, log.size() - 2));
+        });
+        pad(x + 140, by, 50, 12, PAD, "Unselect", TEXT, any, () -> pick(-1));
+        pad(x + 204, by, 28, 12, PAD, "Fill", TEXT, () -> send(Action.LOG_FILL));
+        pad(x + 234, by, 42, 12, PAD, "Shuffle", TEXT, () -> send(Action.LOG_SHUFFLE));
+        pad(x + 278, by, 34, 12, SALMON, "Clear", 0xFFFFFF, () -> send(Action.LOG_CLEAR));
+
+        pad(x + 4, y + ROW2, 48, 12, GREEN, "+ Music", 0xFFFFFF, () -> {
+            send(Action.MUSIC_LOG, 0, chosen, "");
+            pick(any ? chosen + 1 : log.size());
+            // Bring it into view: at the end of a long log it would be added out of sight.
+            if (picked() < scroll() || picked() >= scroll() + LIST_ROWS) {
+                scrolls[page.ordinal()] = Math.max(0, picked() - LIST_ROWS + 1);
+            }
+            newRowUntil = now + 40L;
+        });
+        if (!any) {
+            fontRenderer.drawString("Select a row to change its length.", x + 60, y + ROW2 + 2, TEXT_DIM);
+        } else if (item.kind == RadioStation.LogItem.Kind.SWEEP) {
+            fontRenderer.drawString("Legal ID", x + 56, y + ROW2 + 2, TEXT_DIM);
+            pad(x + 100, y + ROW2, 212, 12, PURPLE, trim(item.ref == -1 ? "Next in turn" : station.audioTitle(item.ref), 204), 0xFFFFFF, () -> {
+                // Next in turn, then each ID, then round again.
+                List<Integer> ids = station.getIds();
+                int to = ids.indexOf(item.ref) + 1;
+                send(Action.LOG_ID, chosen, to < ids.size() ? ids.get(to) : -1, "");
+            });
+        } else {
+            drawRowLength(item, chosen, x, y + ROW2);
         }
-        fontRenderer.drawString(logRow < 0 ? "New rows go at the end. Select a row to add after it."
-                : "New rows go after row " + (logRow + 1) + ".", x + 6, y + ROW2 + 1, TEXT_DIM);
-        int by = y + LIST_TOP + LIST_ROWS * ROW + 3;
-        pad(x + 4, by, 38, 12, PAD, "Cue", TEXT, () -> {
-            if (selected >= 0) {
-                send(Action.LOG_CUE, selected);
-            }
-        });
-        pad(x + 44, by, 30, 12, PAD, "Up", TEXT, () -> {
-            if (selected > 0) {
-                send(Action.LOG_UP, selected);
-                logRow = --selected;
-            }
-        });
-        pad(x + 76, by, 34, 12, PAD, "Down", TEXT, () -> {
-            if (selected >= 0 && selected < log.size() - 1) {
-                send(Action.LOG_DOWN, selected);
-                logRow = ++selected;
-            }
-        });
-        pad(x + 112, by, 46, 12, PAD, "Remove", TEXT, () -> {
-            if (selected >= 0) {
-                send(Action.LOG_REMOVE, selected);
-                selected = -1;
-                logRow = -1;
-            }
-        });
-        pad(x + 182, by, 34, 12, PAD, "Fill", TEXT, () -> send(Action.LOG_FILL));
-        pad(x + 218, by, 42, 12, PAD, "Shuffle", TEXT, () -> send(Action.LOG_SHUFFLE));
-        pad(x + 262, by, 34, 12, SALMON, "Clear", 0xFFFFFF, () -> send(Action.LOG_CLEAR));
+
+        String where = !any ? "New rows go at the end." : "New rows go after row " + (chosen + 1) + ".";
+        fontRenderer.drawString(where, x + 6, y + STATUS, TEXT_DIM);
+        String hour = hourText(station, schedule);
+        fontRenderer.drawString(hour, x + W - 6 - fontRenderer.getStringWidth(hour), y + STATUS,
+                schedule.overMs != RadioStation.Schedule.UNKNOWN && Math.abs(schedule.overMs) < 5000L ? GREEN : TEXT_DIM);
     }
 
-    private void drawHot(RadioStation station, int x, int y, RadioCatalog catalog) {
+    /** How the log as it stands meets the hour. */
+    private static String hourText(RadioStation station, RadioStation.Schedule schedule) {
+        if (schedule.overMs == RadioStation.Schedule.UNKNOWN) {
+            return station.getProgram().isLive() && station.getAirEnd() < 0 ? "Stream until stopped" : "No Legal ID row in the log";
+        }
+        // To the nearest second, as the rows' own lengths are shown.
+        long seconds = Math.round(schedule.overMs / 1000D);
+        return Math.abs(seconds) <= 1L ? "Legal ID row ends on the hour"
+                : "Legal ID row ends " + HourTime.format(Math.abs(seconds)) + (seconds > 0 ? " after :00" : " before :00");
+    }
+
+    private void drawRowLength(RadioStation.LogItem item, int row, int x, int y) {
+        boolean music = item.kind == RadioStation.LogItem.Kind.MUSIC;
+        String of = row + "/" + item.kind + "/" + item.ref + "/" + item.seconds;
+        if (!of.equals(rowLengthOf)) {
+            rowLengthOf = of;
+            rowLength.setText(item.seconds <= 0 ? "" : music ? HourTime.formatPast(item.seconds) : HourTime.format(item.seconds));
+            rowLength.setCursorPositionEnd();
+        }
+        fontRenderer.drawString(music ? "Until" : "Length", x + 60, y + 2, TEXT_DIM);
+        rowLength.drawTextBox();
+        if (rowLength.getText().isEmpty() && !rowLength.isFocused()) {
+            fontRenderer.drawString(music ? "52:30" : "2:35", x + 104, y + 2, 0xFF707070);
+        }
+        pad(x + 148, y, 26, 12, GREEN, "Set", 0xFFFFFF, this::setRowLength);
+        if (music) {
+            pad(x + 176, y, 74, 12, item.seconds < 0 ? PURPLE : PAD, "The Legal ID", item.seconds < 0 ? 0xFFFFFF : TEXT,
+                    () -> send(Action.LOG_LENGTH, row, RadioStation.LogItem.UNTIL_ID, ""));
+            fontRenderer.drawString("past hour", x + 256, y + 2, TEXT_DIM);
+        } else if (item.isLive()) {
+            fontRenderer.drawString("min:sec on air", x + 180, y + 2, TEXT_DIM);
+        } else {
+            pad(x + 176, y, 60, 12, item.seconds == 0 ? PURPLE : PAD, "All of it", item.seconds == 0 ? 0xFFFFFF : TEXT,
+                    () -> send(Action.LOG_LENGTH, row, 0, ""));
+            fontRenderer.drawString("then it fades", x + 242, y + 2, TEXT_DIM);
+        }
+    }
+
+    private void setRowLength() {
+        int seconds = HourTime.parse(rowLength.getText());
+        if (seconds >= 0 && logRow() >= 0) {
+            send(Action.LOG_LENGTH, logRow(), seconds, "");
+        }
+        rowLength.setFocused(false);
+        // Shows what came of it, or puts back what was there.
+        rowLengthOf = "";
+    }
+
+    private void drawHot(RadioStation station, int x, int y) {
         int w = (W - 8 - 3 * 4) / 4;
         for (int slot = 0; slot < RadioStation.HOT_BUTTONS; slot++) {
             int col = slot % 4;
@@ -482,77 +638,73 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
                 fontRenderer.drawString(clock(station.audioMs(ref)), px + 3, py + 22, live ? TEXT : 0xFFDDE8F2);
             }
         }
-        fontRenderer.drawString("Assign hot buttons from the Library and Spots tabs.", x + 6, y + LIST_TOP + LIST_ROWS * ROW + 5, TEXT_DIM);
+        fontRenderer.drawString("Set what each one plays from the Catalog.", x + 6, y + ROW1 + 2, TEXT_DIM);
     }
 
     private void drawLibrary(RadioStation station, int x, int y, RadioCatalog catalog) {
         List<RadioCatalog.Track> tracks = catalog.getTracks();
         clampScroll(tracks.size(), LIST_ROWS);
         for (int row = 0; row < LIST_ROWS; row++) {
-            int index = scroll + row;
+            int index = scroll() + row;
             if (index >= tracks.size()) {
                 break;
             }
             int ry = y + LIST_TOP + row * ROW;
-            if (index == selected) {
-                drawRect(x + 4, ry, x + W - 4, ry + ROW, ROW_SELECTED);
+            if (index == picked()) {
+                drawRect(x + 4, ry, x + W - 8, ry + ROW, ROW_SELECTED);
             }
             RadioCatalog.Track track = tracks.get(index);
             fontRenderer.drawString(String.format("%03d", index + 1), x + 7, ry + 1, TEXT_DIM);
-            fontRenderer.drawString(trim(track.title, 170), x + 32, ry + 1, TEXT);
+            fontRenderer.drawString(trim(track.title, 220), x + 32, ry + 1, TEXT);
             String length = clock(track.durationMs);
-            fontRenderer.drawString(length, x + 250 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
-            final int clicked = index;
-            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 8, ROW, () -> selected = clicked));
+            fontRenderer.drawString(length, x + W - 12 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
+            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 12, ROW, () -> pick(index)));
         }
-        scrollBar(x, y, tracks.size(), LIST_ROWS);
-        int by = y + LIST_TOP + LIST_ROWS * ROW + 3;
-        pad(x + 4, by, 70, 12, GREEN, "Add to log", 0xFFFFFF, () -> {
-            if (selected >= 0) {
-                addToLog(selected);
-            }
-        });
-        fontRenderer.drawString(catalog.getName(), x + 80, by + 2, TEXT_DIM);
-        audioPads(station, x, by, selected >= 0 && selected < tracks.size() ? selected : -1);
+        scrollBar(x, y + LIST_TOP, tracks.size(), LIST_ROWS);
+        int by = y + ROW1;
+        int ref = picked() < tracks.size() ? picked() : -1;
+        pad(x + 4, by, 66, 12, GREEN, "Add to log", 0xFFFFFF, ref != -1, () -> addToLog(ref));
+        audioPads(station, x, by, ref);
+        fontRenderer.drawString(catalog.getName() + ". " + afterText(), x + 6, y + STATUS, TEXT_DIM);
     }
 
-    /** Where the Library and Spots tabs can put the chosen audio, besides the log. */
+    /** Where Add to log will put a row. */
+    private String afterText() {
+        return logRow() < 0 ? "Rows are added at the end of the log." : "Rows are added after row " + (logRow() + 1) + ".";
+    }
+
+    /** Where the Library and Spots pages can put the chosen audio, besides the log. */
     private void audioPads(RadioStation station, int x, int by, int ref) {
-        pad(x + 150, by, 54, 12, PAD, "Hot slot " + (hotSlot + 1), TEXT, () -> hotSlot = (hotSlot + 1) % RadioStation.HOT_BUTTONS);
-        pad(x + 206, by, 90, 12, 0xFF5E8FB8, "Set as hot " + (hotSlot + 1), 0xFFFFFF, () -> {
-            if (ref != -1) {
-                send(Action.SET_HOT, hotSlot, ref, "");
-            }
-        });
+        boolean any = ref != -1;
+        pad(x + 162, by, 54, 12, PAD, "Hot slot " + (hotSlot + 1), TEXT, () -> hotSlot = (hotSlot + 1) % RadioStation.HOT_BUTTONS);
+        pad(x + 218, by, 94, 12, 0xFF5E8FB8, "Set as hot " + (hotSlot + 1), 0xFFFFFF, any, () -> send(Action.SET_HOT, hotSlot, ref, ""));
         int y2 = guiTop + ROW2;
+        if (page == Page.SPOTS) {
+            // The address fields are where the Library has these.
+            y2 = guiTop + STATUS - 2;
+        }
         AdBreak target = chosenBreak(station);
         if (target != null) {
             pad(x + 4, y2, 12, 12, PAD, "<", TEXT, () -> stepBreak(station, -1));
-            pad(x + 18, y2, 126, 12, SPOT, trim("Add to " + target.getName(), 120), 0xFFFFFF, () -> {
-                if (ref != -1) {
-                    send(Action.BREAK_ITEM_ADD, target.id, ref, "");
-                }
-            });
+            pad(x + 18, y2, 126, 12, SPOT, trim("Add to " + target.getName(), 120), 0xFFFFFF, any,
+                    () -> send(Action.BREAK_ITEM_ADD, target.id, ref, ""));
             pad(x + 146, y2, 12, 12, PAD, ">", TEXT, () -> stepBreak(station, 1));
         } else {
-            fontRenderer.drawString("Make a break on the Breaks tab.", x + 6, y2 + 2, TEXT_DIM);
+            fontRenderer.drawString("Make a break on the Breaks page.", x + 6, y2 + 2, TEXT_DIM);
         }
-        pad(x + 206, y2, 90, 12, PURPLE, "Use as Legal ID", 0xFFFFFF, () -> {
-            if (ref != -1) {
-                send(Action.ID_ADD, ref);
-            }
-        });
+        pad(x + 218, y2, 94, 12, PURPLE, "Use as Legal ID", 0xFFFFFF, any, () -> send(Action.ID_ADD, ref));
     }
 
     private void addToLog(int ref) {
-        send(Action.LOG_ADD, ref, logRow, "");
+        send(Action.LOG_ADD, ref, logRow(), "");
         advanceLogRow();
     }
 
     /** So that adding several in a row keeps them in order. */
     private void advanceLogRow() {
-        if (logRow >= 0) {
-            logRow++;
+        if (logRow() >= 0) {
+            picks[Page.LIVE.ordinal()]++;
+            newRowUntil = mc.world.getTotalWorldTime() + 40L;
         }
     }
 
@@ -564,6 +716,8 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
                 return SPOT;
             case SWEEP:
                 return PURPLE;
+            case MUSIC:
+                return 0xFF1F6F8B;
             default:
                 return Cart.isCartRef(item.ref) ? SPOT : 0xFF2B4F2B;
         }
@@ -582,7 +736,7 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
     private void chooseBreak(AdBreak b) {
         breakId = b.id;
-        selected = tab == Tab.BREAKS ? -1 : selected;
+        picks[Page.BREAKS.ordinal()] = -1;
         showBreakFields();
     }
 
@@ -595,13 +749,13 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
         RadioStation station = container.blockEntity == null ? null : container.blockEntity.station();
         AdBreak b = station == null ? null : station.getBreak(breakId);
         breakName.setText(b == null ? "" : b.getName());
-        breakTimes.setText(b == null ? "" : b.minutesText());
+        breakTimes.setText(b == null ? "" : b.timesText());
     }
 
     private void saveBreak() {
         RadioStation station = container.blockEntity == null ? null : container.blockEntity.station();
         AdBreak b = station == null ? null : station.getBreak(breakId);
-        if (b != null && !(b.getName().equals(breakName.getText()) && b.minutesText().equals(breakTimes.getText()))) {
+        if (b != null && !(b.getName().equals(breakName.getText()) && b.timesText().equals(breakTimes.getText()))) {
             send(Action.BREAK_EDIT, b.id, 0, breakName.getText().replace("|", "/") + "|" + breakTimes.getText());
         }
     }
@@ -614,53 +768,49 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
             }
         }
         boolean editor = mayEditStreams(tile);
-        // One row fewer than a full list: the address fields go under it.
-        int rows = LIST_ROWS - 2;
+        int rows = LIST_ROWS;
         clampScroll(spots.size(), rows);
         if (spots.isEmpty()) {
-            fontRenderer.drawString(editor ? "No spots yet. Add an ad, news or Legal ID by its MP3" : "No spots yet. Operators add them by web address.",
+            fontRenderer.drawString(editor ? "No spots yet. Add an ad, news or Legal ID, MP3 or" : "No spots yet. Operators add them by web address.",
                     x + 7, y + LIST_TOP + 2, TEXT_DIM);
             if (editor) {
-                fontRenderer.drawString("address below; every listener downloads it from there.", x + 7, y + LIST_TOP + 12, TEXT_DIM);
+                fontRenderer.drawString("OGG, by its web address or mypack:radio/ad.ogg", x + 7, y + LIST_TOP + 12, TEXT_DIM);
             }
         }
-        for (int row = 0; row < rows && scroll + row < spots.size(); row++) {
-            int index = scroll + row;
+        for (int row = 0; row < rows && scroll() + row < spots.size(); row++) {
+            int index = scroll() + row;
             Cart spot = spots.get(index);
             int ry = y + LIST_TOP + row * ROW;
             boolean onAir = station.getAirRef() == spot.ref();
-            if (onAir || index == selected) {
-                drawRect(x + 4, ry, x + W - 4, ry + ROW, onAir ? ROW_ON_AIR : ROW_SELECTED);
+            if (index == picked()) {
+                drawRect(x + 4, ry, x + W - 8, ry + ROW, SELECTED_EDGE);
+            }
+            if (onAir || index == picked()) {
+                int in = index == picked() ? 1 : 0;
+                drawRect(x + 4 + in, ry + in, x + W - 8 - in, ry + ROW - in, onAir ? ROW_ON_AIR : ROW_SELECTED);
             }
             fontRenderer.drawString(trim(spot.name, 160), x + 7, ry + 1, SPOT);
-            fontRenderer.drawString(trim(spot.url, 82), x + 172, ry + 1, TEXT_DIM);
+            fontRenderer.drawString(trim(spot.url, 96), x + 172, ry + 1, TEXT_DIM);
             String length = clock(spot.durationMs("", 0));
-            fontRenderer.drawString(length, x + 288 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
-            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 8, ROW, () -> selected = index));
+            fontRenderer.drawString(length, x + W - 12 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
+            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 12, ROW, () -> pick(index)));
         }
-        if (spots.size() > rows) {
-            scrollBarRows(x, y, spots.size(), rows);
-        }
-        Cart chosen = selected >= 0 && selected < spots.size() ? spots.get(selected) : null;
-        int fy = y + LIST_TOP + rows * ROW + 6;
+        scrollBar(x, y + LIST_TOP, spots.size(), rows);
+        int index = picked();
+        Cart chosen = index >= 0 && index < spots.size() ? spots.get(index) : null;
+        int fy = y + ROW2;
         if (!spotStatus.isEmpty()) {
-            fontRenderer.drawString(trim(spotStatus, 284), x + 7, fy + 2, addingSpot ? TEXT_DIM : RED);
+            fontRenderer.drawString(trim(spotStatus, 300), x + 7, fy + 2, addingSpot ? TEXT_DIM : RED);
             pads.add(new Pad(4, fy - y, W - 8, 12, () -> spotStatus = addingSpot ? spotStatus : ""));
         } else if (editor) {
             drawAddressFields(x, fy, this::addSpot);
         }
-        int by = y + LIST_TOP + LIST_ROWS * ROW + 3;
-        pad(x + 4, by, 66, 12, GREEN, "Add to log", 0xFFFFFF, () -> {
-            if (chosen != null) {
-                addToLog(chosen.ref());
-            }
-        });
+        int by = y + ROW1;
+        pad(x + 4, by, 66, 12, GREEN, "Add to log", 0xFFFFFF, chosen != null, () -> addToLog(chosen.ref()));
         if (editor) {
-            pad(x + 72, by, 72, 12, SALMON, "Remove", 0xFFFFFF, () -> {
-                if (chosen != null) {
-                    send(Action.SPOT_REMOVE, chosen.id);
-                    selected = -1;
-                }
+            pad(x + 72, by, 72, 12, SALMON, "Remove", 0xFFFFFF, chosen != null, () -> {
+                send(Action.SPOT_REMOVE, chosen.id);
+                pick(Math.min(index, spots.size() - 2));
             });
         }
         audioPads(station, x, by, chosen == null ? -1 : chosen.ref());
@@ -668,12 +818,12 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
     /** The server runs the log and needs to know how long a spot is, so this game fetches it first. */
     private void addSpot() {
-        RadioStation.LiveSource source = LiveStreams.clean(streamName.getText().replace("|", "/"), streamUrl.getText());
+        RadioStation.LiveSource source = LiveStreams.cleanAudio(streamName.getText().replace("|", "/"), streamUrl.getText());
         if (addingSpot || streamUrl.getText().trim().isEmpty()) {
             return;
         }
         if (source == null) {
-            spotStatus = "Not a web address: it must start with http:// or https://";
+            spotStatus = "Not a web address (http://...) or a pack file (pack:ad.ogg)";
             return;
         }
         addingSpot = true;
@@ -700,9 +850,9 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
             if (b == chosen) {
                 drawRect(x + 4, ry, x + 4 + BREAK_LIST_W, ry + ROW, ROW_SELECTED);
             }
-            fontRenderer.drawString(trim(b.getName(), b.hasTimes() ? 68 : 90), x + 7, ry + 1, SPOT);
+            fontRenderer.drawString(trim(b.getName(), b.hasTimes() ? 58 : 98), x + 7, ry + 1, SPOT);
             if (b.hasTimes()) {
-                String at = ":" + b.minutesText().substring(0, 2) + (b.minutesText().length() > 2 ? "+" : "");
+                String at = b.timesText().substring(0, 5) + (b.timesText().length() > 5 ? "+" : "");
                 fontRenderer.drawString(at, x + 1 + BREAK_LIST_W - fontRenderer.getStringWidth(at), ry + 1, TEXT_DIM);
             }
             pads.add(new Pad(4, LIST_TOP + row * ROW, BREAK_LIST_W, ROW, () -> {
@@ -719,90 +869,80 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
             fontRenderer.drawString("airs as one. Press New.", ix, y + LIST_TOP + 12, TEXT_DIM);
         } else if (items.isEmpty()) {
             fontRenderer.drawString("Empty. Add to it from the", ix, y + LIST_TOP + 2, TEXT_DIM);
-            fontRenderer.drawString("Spots or Library tab.", ix, y + LIST_TOP + 12, TEXT_DIM);
+            fontRenderer.drawString("Spots or Library page.", ix, y + LIST_TOP + 12, TEXT_DIM);
         }
-        for (int row = 0; row < LIST_ROWS && scroll + row < items.size(); row++) {
-            int index = scroll + row;
+        for (int row = 0; row < LIST_ROWS && scroll() + row < items.size(); row++) {
+            int index = scroll() + row;
             int ry = y + LIST_TOP + row * ROW;
-            if (index == selected) {
+            if (index == picked()) {
                 drawRect(ix - 1, ry, x + W - 8, ry + ROW, ROW_SELECTED);
             }
             fontRenderer.drawString((index + 1) + ".", ix, ry + 1, TEXT_DIM);
             fontRenderer.drawString(trim(station.audioTitle(items.get(index)), 126), ix + 18, ry + 1, TEXT);
             String length = clock(station.audioMs(items.get(index)));
-            fontRenderer.drawString(length, x + 288 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
-            pads.add(new Pad(ix - x, LIST_TOP + row * ROW, W - 8 - (ix - x), ROW, () -> selected = index));
+            fontRenderer.drawString(length, x + W - 12 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
+            pads.add(new Pad(ix - x, LIST_TOP + row * ROW, W - 8 - (ix - x), ROW, () -> pick(index)));
         }
-        scrollBar(x, y, items.size(), LIST_ROWS);
-        int by = y + LIST_TOP + LIST_ROWS * ROW + 3;
+        scrollBar(x, y + LIST_TOP, items.size(), LIST_ROWS);
+        int by = y + ROW1;
         pad(x + 4, by, 30, 12, GREEN, "New", 0xFFFFFF, () -> send(Action.BREAK_NEW));
         if (chosen == null) {
             return;
         }
         pad(x + 36, by, 40, 12, SALMON, "Delete", 0xFFFFFF, () -> send(Action.BREAK_REMOVE, chosen.id));
         pad(x + 78, by, 62, 12, GREEN, "Add to log", 0xFFFFFF, () -> {
-            send(Action.BREAK_LOG, chosen.id, logRow, "");
+            send(Action.BREAK_LOG, chosen.id, logRow(), "");
             advanceLogRow();
         });
-        boolean picked = selected >= 0 && selected < items.size();
-        pad(x + 166, by, 30, 12, PAD, "Up", TEXT, () -> {
-            if (picked && selected > 0) {
-                send(Action.BREAK_ITEM_UP, chosen.id, selected--, "");
-            }
+        int at = picked();
+        boolean any = at >= 0 && at < items.size();
+        pad(x + 176, by, 30, 12, PAD, "Up", TEXT, any && at > 0, () -> {
+            send(Action.BREAK_ITEM_UP, chosen.id, at, "");
+            pick(at - 1);
         });
-        pad(x + 198, by, 34, 12, PAD, "Down", TEXT, () -> {
-            if (picked && selected < items.size() - 1) {
-                send(Action.BREAK_ITEM_DOWN, chosen.id, selected++, "");
-            }
+        pad(x + 208, by, 34, 12, PAD, "Down", TEXT, any && at < items.size() - 1, () -> {
+            send(Action.BREAK_ITEM_DOWN, chosen.id, at, "");
+            pick(at + 1);
         });
-        pad(x + 234, by, 62, 12, PAD, "Take out", TEXT, () -> {
-            if (picked) {
-                send(Action.BREAK_ITEM_REMOVE, chosen.id, selected, "");
-                selected = -1;
-            }
+        pad(x + 250, by, 62, 12, SALMON, "Take out", 0xFFFFFF, any, () -> {
+            send(Action.BREAK_ITEM_REMOVE, chosen.id, at, "");
+            pick(Math.min(at, items.size() - 2));
         });
         int fy = y + ROW2;
         fontRenderer.drawString("Name", x + 6, fy + 2, TEXT_DIM);
         breakName.drawTextBox();
-        fontRenderer.drawString("At minutes", x + 104, fy + 2, TEXT_DIM);
+        fontRenderer.drawString("Airs at", x + 110, fy + 2, TEXT_DIM);
         breakTimes.drawTextBox();
         if (breakTimes.getText().isEmpty() && !breakTimes.isFocused()) {
-            fontRenderer.drawString("20,50", x + 170, fy + 2, 0xFF707070);
+            fontRenderer.drawString("20:00,52:30", x + 150, fy + 2, 0xFF707070);
         }
-        pad(x + 234, fy, 62, 12, GREEN, "Save", 0xFFFFFF, this::saveBreak);
+        pad(x + 250, fy, 62, 12, GREEN, "Save", 0xFFFFFF, this::saveBreak);
+        fontRenderer.drawString("Min:sec past every hour, once the song on air ends.", x + 6, y + STATUS, TEXT_DIM);
     }
 
-    private void drawSweep(RadioStation station, int x, int y) {
+    private void drawSweep(RadioStation station, int x, int y, long now) {
         List<Integer> ids = station.getIds();
         clampScroll(ids.size(), ID_ROWS);
         if (ids.isEmpty()) {
             fontRenderer.drawString("No Legal ID yet. Write one below, or pick a recording", x + 7, y + LIST_TOP + 2, TEXT_DIM);
-            fontRenderer.drawString("on the Spots or Library tab.", x + 7, y + LIST_TOP + 12, TEXT_DIM);
+            fontRenderer.drawString("in the Catalog.", x + 7, y + LIST_TOP + 12, TEXT_DIM);
         }
-        for (int row = 0; row < ID_ROWS && scroll + row < ids.size(); row++) {
-            int index = scroll + row;
+        for (int row = 0; row < ID_ROWS && scroll() + row < ids.size(); row++) {
+            int index = scroll() + row;
             int ref = ids.get(index);
             Cart cart = station.cart(ref);
             int ry = y + LIST_TOP + row * ROW;
-            if (index == selected) {
-                drawRect(x + 4, ry, x + W - 4, ry + ROW, ROW_SELECTED);
+            if (index == picked()) {
+                drawRect(x + 4, ry, x + W - 8, ry + ROW, ROW_SELECTED);
             }
             fontRenderer.drawString(index == station.getNextId() ? "Next" : "", x + 7, ry + 1, GREEN);
-            fontRenderer.drawString(trim(station.audioTitle(ref), 220), x + 34, ry + 1, cart != null && cart.isSpeech() ? PURPLE : SPOT);
+            fontRenderer.drawString(trim(station.audioTitle(ref), 230), x + 34, ry + 1, cart != null && cart.isSpeech() ? PURPLE : SPOT);
             String length = clock(station.audioMs(ref));
-            fontRenderer.drawString(length, x + 288 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
-            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 8, ROW, () -> {
-                selected = selected == index ? -1 : index;
-                boolean speech = selected >= 0 && cart != null && cart.isSpeech();
-                editingId = speech ? cart.id : 0;
-                idText.setText(speech ? cart.text : "");
-                idText.setCursorPositionZero();
-                idVoice = speech ? cart.voice : idVoice;
-            }));
+            fontRenderer.drawString(length, x + W - 12 - fontRenderer.getStringWidth(length), ry + 1, TEXT_DIM);
+            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 12, ROW, () -> pickId(station, picked() == index ? -1 : index)));
         }
-        if (ids.size() > ID_ROWS) {
-            scrollBarRows(x, y, ids.size(), ID_ROWS);
-        }
+        scrollBar(x, y + LIST_TOP, ids.size(), ID_ROWS);
+        int chosen = picked() < ids.size() ? picked() : -1;
 
         int vy = y + LIST_TOP + ID_ROWS * ROW + 3;
         drawRect(x + 4, vy - 2, x + W - 4, vy - 1, TAB_OFF);
@@ -811,34 +951,97 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
                 x + 7, vy + 2, voice ? TEXT_DIM : RED);
         fontRenderer.drawString(editingId == 0 ? "New ID" : "Editing", x + 7, vy + 16, TEXT_DIM);
         pad(x + 50, vy + 14, 150, 12, PAD, trim(SpeechBridge.voiceName(idVoice), 144), TEXT, this::nextVoice);
-        pad(x + 206, vy + 14, 40, 12, GREEN, editingId == 0 ? "Add" : "Save", 0xFFFFFF, this::speakId);
-        pad(x + 248, vy + 14, 48, 12, SALMON, "Remove", 0xFFFFFF, () -> {
-            if (selected >= 0 && selected < ids.size()) {
-                send(Action.ID_REMOVE, selected);
-                selected = -1;
-                editingId = 0;
-                idText.setText("");
-            }
+        pad(x + 206, vy + 14, 48, 12, GREEN, editingId == 0 ? "Add" : "Save", 0xFFFFFF, this::speakId);
+        pad(x + 256, vy + 14, 56, 12, SALMON, "Remove", 0xFFFFFF, chosen >= 0, () -> {
+            send(Action.ID_REMOVE, chosen);
+            pickId(station, -1);
         });
         idText.drawTextBox();
 
-        int by = y + LIST_TOP + LIST_ROWS * ROW + 7;
+        int by = y + ROW2 - 2;
         pad(x + 4, by, 76, 12, station.isSweep() ? PURPLE : PURPLE_OFF, "AutoSweep " + (station.isSweep() ? "on" : "off"), 0xFFFFFF,
                 () -> send(Action.SWEEP_TOGGLE));
         pad(x + 82, by, 60, 12, PAD, station.isSweepFade() ? "Style: Fade" : "Style: Cut", TEXT, () -> send(Action.SWEEP_STYLE));
-        pad(x + 144, by, 82, 12, GREEN, "Add row to log", 0xFFFFFF, () -> {
-            send(Action.SWEEP_LOG, 0, logRow, "");
+        // The row airs the ID chosen above, or with none chosen whichever is next in turn.
+        pad(x + 144, by, 104, 12, GREEN, chosen >= 0 ? "Add this ID to log" : "Add next ID to log", 0xFFFFFF, () -> {
+            send(Action.SWEEP_LOG, chosen >= 0 ? ids.get(chosen) : -1, logRow(), "");
             advanceLogRow();
         });
-        pad(x + 228, by, 68, 12, SALMON, "Sweep now", 0xFFFFFF, () -> send(Action.SWEEP_NOW));
-        LocalTime time = LocalTime.now();
-        int left = 3600 - time.getMinute() * 60 - time.getSecond();
+        pad(x + 250, by, 62, 12, SALMON, "Sweep now", 0xFFFFFF, () -> send(Action.SWEEP_NOW));
+        long left = station.untilSweepMs(now);
         // An ID that has just aired counts as this hour's, so the countdown is to the one after.
-        boolean counted = station.isIdRecent(mc.world.getTotalWorldTime() + left * 20L);
-        fontRenderer.drawString(!station.isSweep() ? "Off: the Legal ID airs only from its row in the log."
+        boolean counted = station.isIdRecent(now + left / 50L);
+        fontRenderer.drawString(!station.isSweep() ? "Off: a Legal ID airs only from its row in the log."
                 : !station.isAuto() ? "Waiting: AutoSweep runs only while Auto is on."
-                : counted ? "An ID just aired, so the next sweep is in " + (60 + left / 60) + " minutes."
-                : "Next sweep in " + clock(left * 1000L) + ", on the real clock's hour.", x + 6, by + 14, TEXT_DIM);
+                : counted ? "An ID just aired; the next starts in " + clock(left + 3_600_000L) + "."
+                : "Next ID starts in " + clock(left) + " and ends on the hour.", x + 6, y + STATUS, TEXT_DIM);
+    }
+
+    private void pickId(RadioStation station, int index) {
+        pick(index);
+        Cart cart = index < 0 ? null : station.cart(station.getIds().get(index));
+        boolean speech = cart != null && cart.isSpeech();
+        editingId = speech ? cart.id : 0;
+        idText.setText(speech ? cart.text : "");
+        idText.setCursorPositionZero();
+        idVoice = speech ? cart.voice : idVoice;
+    }
+
+    private void drawStation(TileEntityPlayoutWorkstation tile, RadioStation station, int x, int y) {
+        int top = y + LIST_TOP;
+        fontRenderer.drawString("Call sign", x + 8, top + 7, TEXT_DIM);
+        callSign.drawTextBox();
+        pad(x + 134, top + 4, 30, 12, GREEN, "Set", 0xFFFFFF, this::sendCallSign);
+        fontRenderer.drawString("Frequency", x + 8, top + 23, TEXT_DIM);
+        pad(x + 70, top + 20, 14, 13, PAD, "-", TEXT, () -> send(Action.SET_FREQUENCY, station.getFrequency() - 2));
+        centred(StationProgram.formatFrequency(station.getFrequency()) + " FM", x + 114, top + 23, TEXT);
+        pad(x + 146, top + 20, 14, 13, PAD, "+", TEXT, () -> send(Action.SET_FREQUENCY, station.getFrequency() + 2));
+        fontRenderer.drawString("Outside", x + 8, top + 41, TEXT_DIM);
+        RadioStation.TemperatureUnit unit = station.getTemperatureUnit();
+        pad(x + 70, top + 38, 90, 13, PAD, unit == RadioStation.TemperatureUnit.HIDDEN ? "Not shown"
+                : unit == RadioStation.TemperatureUnit.CELSIUS ? "Celsius" : "Fahrenheit", TEXT, () -> send(Action.TEMPERATURE_UNIT));
+
+        // The logo as it is kept, at twice the size the bar below shows it.
+        drawRect(x + 222, top + 3, x + 306, top + 47, TITLE_BAR);
+        if (StationLogos.draw(station.getLogo(), x + 224, top + 5, 80, 40, false) == 0) {
+            centred("No logo", x + 264, top + 21, 0xBFD6DD);
+        }
+        fontRenderer.drawString("Logo", x + 8, top + 58, TEXT_DIM);
+        if (!mayEditStreams(tile)) {
+            fontRenderer.drawString("Operators set the logo.", x + 70, top + 58, TEXT_DIM);
+            return;
+        }
+        logoSource.drawTextBox();
+        pad(x + 210, top + 55, 26, 12, GREEN, "Set", 0xFFFFFF, this::setLogo);
+        pad(x + 238, top + 55, 30, 12, SALMON, "None", 0xFFFFFF, station.getLogo().length > 0, () -> sendLogo(new byte[0]));
+        pad(x + 270, top + 55, 38, 12, PAD, "Folder", TEXT, () -> {
+            if (StationLogos.folder().isDirectory() || StationLogos.folder().mkdirs()) {
+                OpenGlHelper.openFile(StationLogos.folder());
+            }
+        });
+        if (logoStatus.isEmpty()) {
+            fontRenderer.drawString("A web address, a pack file (pack:logo.png), or press Folder,", x + 6, y + ROW1 + 2, TEXT_DIM);
+            fontRenderer.drawString("put the picture there and type its name, like logo.png.", x + 6, y + ROW1 + 13, TEXT_DIM);
+        } else {
+            fontRenderer.drawString(trim(logoStatus, 300), x + 6, y + ROW1 + 2, RED);
+        }
+    }
+
+    private void setLogo() {
+        if (logoSource.getText().trim().isEmpty()) {
+            return;
+        }
+        logoStatus = "Loading the picture...";
+        StationLogos.load(logoSource.getText(), png -> {
+            logoStatus = "";
+            sendLogo(png);
+        }, why -> logoStatus = "Could not use it: " + why);
+    }
+
+    private void sendLogo(byte[] png) {
+        if (container.blockEntity != null && mc.getConnection() != null) {
+            TheatricalNetworkHandler.MAIN.sendToServer(new StationLogoPacket(container.blockEntity.getPos(), png));
+        }
     }
 
     private void nextVoice() {
@@ -856,7 +1059,8 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
         }
     }
 
-    private void drawLive(TileEntityPlayoutWorkstation tile, RadioStation station, int x, int y) {
+    private void drawEvents(TileEntityPlayoutWorkstation tile, RadioStation station, int x, int y) {
+        drawMicrophone(tile, station, x, y + LIST_TOP);
         List<RadioStation.LiveSource> sources = tile.getLiveSources();
         int presets = tile.getPresetCount();
         boolean editor = mayEditStreams(tile);
@@ -864,67 +1068,105 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
         clampScroll(sources.size(), LIVE_ROWS);
         if (sources.isEmpty()) {
             fontRenderer.drawString(editor ? "No streams yet: add one by its address below."
-                    : "No streams: the server lists them in its config (radio.liveStreams).", x + 7, y + LIST_TOP + 2, TEXT_DIM);
+                    : "No streams: the server lists them in its config.", x + 7, y + LIVE_TOP + 2, TEXT_DIM);
         }
         for (int row = 0; row < LIVE_ROWS; row++) {
-            int index = scroll + row;
+            int index = scroll() + row;
             if (index >= sources.size()) {
                 break;
             }
-            int ry = y + LIST_TOP + row * ROW;
+            int ry = y + LIVE_TOP + row * ROW;
             RadioStation.LiveSource source = sources.get(index);
             boolean onAir = program.isLive() && program.liveUrl.equals(source.url);
-            int colour = onAir ? ROW_ON_AIR : index == selected ? ROW_SELECTED : 0;
-            if (colour != 0) {
-                drawRect(x + 4, ry, x + W - 4, ry + ROW, colour);
+            if (index == picked()) {
+                drawRect(x + 4, ry, x + W - 8, ry + ROW, SELECTED_EDGE);
+            }
+            if (onAir || index == picked()) {
+                int in = index == picked() ? 1 : 0;
+                drawRect(x + 4 + in, ry + in, x + W - 8 - in, ry + ROW - in, onAir ? ROW_ON_AIR : ROW_SELECTED);
             }
             fontRenderer.drawString(onAir ? "ON AIR" : index < presets ? "Server" : "Added", x + 7, ry + 1, onAir ? RED : TEXT_DIM);
-            fontRenderer.drawString(trim(source.name, 80), x + 48, ry + 1, STREAM);
-            fontRenderer.drawString(trim(source.url, 160), x + 132, ry + 1, TEXT_DIM);
-            final int clicked = index;
-            pads.add(new Pad(4, LIST_TOP + row * ROW, W - 8, ROW, () -> selected = clicked));
+            fontRenderer.drawString(trim(source.name, 90), x + 48, ry + 1, STREAM);
+            fontRenderer.drawString(trim(source.url, 160), x + 142, ry + 1, TEXT_DIM);
+            pads.add(new Pad(4, LIVE_TOP + row * ROW, W - 12, ROW, () -> pick(index)));
         }
-        if (sources.size() > LIVE_ROWS) {
-            scrollBarRows(x, y, sources.size(), LIVE_ROWS);
-        }
-        int by = y + LIST_TOP + LIVE_ROWS * ROW + 3;
-        pad(x + 4, by, 64, 12, STREAM, "Take live", 0xFFFFFF, () -> {
-            if (selected >= 0 && selected < sources.size()) {
-                send(Action.LIVE_TAKE, selected);
-            }
-        });
-        pad(x + 76, by, 12, 12, PAD, "-", TEXT, () -> liveMinutes = Math.max(0, liveMinutes - 1));
-        centred(LIVE_MINUTES[liveMinutes] + " min", x + 109, by + 2, TEXT);
-        pad(x + 130, by, 12, 12, PAD, "+", TEXT, () -> liveMinutes = Math.min(LIVE_MINUTES.length - 1, liveMinutes + 1));
-        pad(x + 146, by, 64, 12, GREEN, "Add to log", 0xFFFFFF, () -> {
-            if (selected >= 0 && selected < sources.size()) {
-                send(Action.LIVE_LOG, selected, LIVE_MINUTES[liveMinutes], String.valueOf(logRow));
-                advanceLogRow();
-            }
+        scrollBar(x, y + LIVE_TOP, sources.size(), LIVE_ROWS);
+        int by = y + ROW1;
+        int chosen = picked();
+        boolean any = chosen >= 0 && chosen < sources.size();
+        pad(x + 4, by, 58, 12, STREAM, "Take live", 0xFFFFFF, any, () -> send(Action.LIVE_TAKE, chosen));
+        fontRenderer.drawString("Length", x + 70, by + 2, TEXT_DIM);
+        liveLength.drawTextBox();
+        int seconds = HourTime.parse(liveLength.getText());
+        pad(x + 156, by, 64, 12, GREEN, "Add to log", 0xFFFFFF, any && seconds > 0, () -> {
+            send(Action.LIVE_LOG, chosen, seconds, String.valueOf(logRow()));
+            advanceLogRow();
         });
         if (editor) {
-            pad(x + 230, by, 66, 12, SALMON, "Remove", 0xFFFFFF, () -> {
-                if (selected >= presets && selected < sources.size()) {
-                    send(Action.LIVE_REMOVE, selected - presets);
-                    selected = -1;
-                }
+            pad(x + 250, by, 62, 12, SALMON, "Remove", 0xFFFFFF, any && chosen >= presets, () -> {
+                send(Action.LIVE_REMOVE, chosen - presets);
+                pick(chosen < sources.size() - 1 ? chosen : -1);
             });
-            drawAddressFields(x, y + LIST_TOP + LIVE_ROWS * ROW + 18, this::addStream);
+            drawAddressFields(x, y + ROW2, this::addStream);
         } else {
-            fontRenderer.drawString("Stream addresses are set by operators.", x + 6, y + LIST_TOP + LIVE_ROWS * ROW + 20, TEXT_DIM);
+            fontRenderer.drawString("Stream addresses are set by operators.", x + 6, y + ROW2 + 2, TEXT_DIM);
         }
+        fontRenderer.drawString(seconds > 0 ? "In the log a stream plays for its length, min:sec." : "Length is min:sec, like 7:30.", x + 6, y + STATUS,
+                seconds > 0 ? TEXT_DIM : RED);
+    }
+
+    /** Going on air with your own voice. */
+    private void drawMicrophone(TileEntityPlayoutWorkstation tile, RadioStation station, int x, int top) {
+        boolean mine = StudioMicrophone.isOpen(station.getId());
+        boolean operator = tile.isMicAllowed() && (!tile.isMicOpsOnly() || mc.player.canUseCommand(2, ""));
+        boolean guests = tile.isMicAllowed() && station.isGuestMode();
+        boolean free = operator && station.getMicPlayer(RadioStation.MAIN_MIC) == null
+                || guests && station.getMicPlayer(RadioStation.GUEST_MIC) == null;
+        boolean cut = !mine && !free && operator;
+        pad(x + 6, top + 3, 74, 22, mine || cut ? RED : GREEN, mine ? "Stop talking" : cut ? "Cut mic" : "Go live", 0xFFFFFF, mine || free || cut, () -> {
+            if (mine) {
+                StudioMicrophone.close();
+            } else if (cut) {
+                send(Action.MIC_OFF);
+            } else {
+                send(Action.MIC_ON);
+                StudioMicrophone.open(station.getId(), station.getCallSign() + " " + StationProgram.formatFrequency(station.getFrequency()));
+            }
+        });
+        int right = x + W - 6;
+        if (operator) {
+            pad(right - 58, top + 3, 58, 22, guests ? GREEN : PAD, guests ? "Guests on" : "Guests off", guests ? 0xFFFFFF : TEXT, true,
+                    () -> send(Action.GUEST_MODE));
+            right -= 62;
+        }
+        int left = x + 86;
+        String talking = station.micNames();
+        String line1 = mine ? "On air: " + talking : !talking.isEmpty() ? "Talking: " + talking
+                : !tile.isMicAllowed() ? "The microphone is off on this server." : operator ? "Talk with your microphone." : guests ? "Talk on the guest microphone."
+                : "Only operators can talk here.";
+        String line2 = !tile.isMicAllowed() ? "" : operator ? guests ? "Anyone here can join you." : "The music goes down for it."
+                : guests ? "The music goes down for it." : "One can turn on guest mode.";
+        String[] problem = mine ? null : StudioMicrophone.problem();
+        if (problem != null) {
+            line1 = problem[0];
+            line2 = problem[1];
+        }
+        fontRenderer.drawString(trim(line1, right - left), left, top + 5, talking.isEmpty() && problem == null ? TEXT : RED);
+        if (mine) {
+            drawRect(left, top + 17, right, top + 22, TAB_OFF);
+            drawRect(left, top + 17, left + (int) ((right - left) * Math.min(1F, StudioMicrophone.level() * 3F)), top + 22, 0xFF3FA65A);
+        } else {
+            fontRenderer.drawString(trim(line2, right - left), left, top + 16, TEXT_DIM);
+        }
+        drawRect(x + 4, top + 28, x + W - 4, top + 29, TAB_OFF);
     }
 
     private void drawAddressFields(int x, int fy, Runnable add) {
         fontRenderer.drawString("Name", x + 6, fy + 2, TEXT_DIM);
-        fontRenderer.drawString("URL", x + 114, fy + 2, TEXT_DIM);
-        streamName.x = x + 36;
-        streamName.y = fy;
-        streamUrl.x = x + 140;
-        streamUrl.y = fy;
+        fontRenderer.drawString("URL", x + 116, fy + 2, TEXT_DIM);
         streamName.drawTextBox();
         streamUrl.drawTextBox();
-        pad(x + 256, fy, 40, 12, GREEN, "Add", 0xFFFFFF, add);
+        pad(x + 272, fy, 40, 12, GREEN, "Add", 0xFFFFFF, add);
     }
 
     private void addStream() {
@@ -938,42 +1180,56 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
     }
 
     /** Draws a tab and returns where the next one goes. */
-    private int tab(int x, int y, int w, String label, Tab which) {
-        pad(x, y, w, 11, tab == which ? TAB_ON : TAB_OFF, label, tab == which ? 0xFFFFFF : TEXT, () -> {
-            if (tab == Tab.BREAKS) {
-                saveBreak();
-            }
-            for (GuiTextField field : tabFields()) {
-                field.setFocused(false);
-            }
-            tab = which;
-            scroll = 0;
-            selected = which == Tab.LOG ? logRow : -1;
-            editingId = 0;
-            idText.setText("");
-            showBreakFields();
-        });
+    private int tab(int x, int w, String label, Page which) {
+        pad(x, guiTop + TABS_Y, w, 13, page == which ? TAB_ON : TAB_OFF, label, page == which ? 0xFFFFFF : TEXT, () -> show(which));
         return x + w + 1;
     }
 
-    private void scrollBar(int x, int y, int size, int rows) {
+    private void show(Page which) {
+        if (page == Page.BREAKS) {
+            saveBreak();
+        }
+        sendCallSign();
+        for (GuiTextField field : pageFields()) {
+            field.setFocused(false);
+        }
+        page = which;
+        if (which.isMenu()) {
+            lastMenu = which;
+        } else if (which.isCatalog()) {
+            lastCatalog = which;
+        } else {
+            lastTab = which;
+        }
+        // Started afresh; the Live page keeps its row, which is where new ones go.
+        if (which != Page.LIVE) {
+            pick(-1);
+        }
+        editingId = 0;
+        idText.setText("");
+        logoStatus = "";
+        callSign.setText(container.blockEntity == null ? "" : container.blockEntity.getCallSign());
+        showBreakFields();
+    }
+
+    private void scrollBar(int x, int top, int size, int rows) {
         if (size <= rows) {
             return;
         }
-        scrollBarRows(x, y, size, rows);
-    }
-
-    private void scrollBarRows(int x, int y, int size, int rows) {
-        int top = y + LIST_TOP;
         int height = rows * ROW;
         int thumb = Math.max(6, height * rows / size);
-        int offset = (height - thumb) * scroll / Math.max(1, size - rows);
+        int offset = (height - thumb) * scroll() / Math.max(1, size - rows);
         drawRect(x + W - 7, top, x + W - 4, top + height, 0xFFD6D2B0);
         drawRect(x + W - 7, top + offset, x + W - 4, top + offset + thumb, 0xFF7D7860);
     }
 
     private void clampScroll(int size, int rows) {
-        scroll = Math.max(0, Math.min(scroll, size - rows));
+        scrolls[page.ordinal()] = Math.max(0, Math.min(scroll(), size - rows));
+    }
+
+    /** A pad that does nothing, and looks it, while it is not {@code enabled}. */
+    private void pad(int x, int y, int w, int h, int colour, String label, int textColour, boolean enabled, Runnable action) {
+        pad(x, y, w, h, enabled ? colour : 0xFFDEDAB8, label, enabled ? textColour : 0xFFA8A488, enabled ? action : () -> { });
     }
 
     private void pad(int x, int y, int w, int h, int colour, String label, int textColour, Runnable action) {
@@ -1010,16 +1266,12 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
         return String.format("%d:%02d", s / 60L, s % 60L);
     }
 
-    /** The time of day a world time stands for, as a station clock shows it: 12:01:30 PM. */
-    static String worldClock(long worldTime) {
-        long day = Math.floorMod(worldTime, 24000L);
-        // Tick 0 is 6:00 in the morning; a tick is 3.6 game seconds.
-        long seconds = (day * 36L / 10L + 6L * 3600L) % (24L * 3600L);
+    /** The time of day on the station's clock: 12:01:30 PM. */
+    public static String timeOfDay(long localMs, boolean half) {
+        long seconds = Math.floorMod(localMs / 1000L, 24L * 3600L);
         long hours = seconds / 3600L;
-        long minutes = (seconds / 60L) % 60L;
-        long secs = seconds % 60L;
         long h12 = hours % 12L == 0 ? 12L : hours % 12L;
-        return String.format("%d:%02d:%02d %s", h12, minutes, secs, hours < 12 ? "AM" : "PM");
+        return String.format("%d:%02d:%02d", h12, (seconds / 60L) % 60L, seconds % 60L) + (!half ? "" : hours < 12 ? " AM" : " PM");
     }
 
     @Override
@@ -1030,11 +1282,7 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        callSign.mouseClicked(mouseX, mouseY, mouseButton);
-        if (!callSign.isFocused()) {
-            sendCallSign();
-        }
-        for (GuiTextField field : tabFields()) {
+        for (GuiTextField field : pageFields()) {
             field.mouseClicked(mouseX, mouseY, mouseButton);
         }
         if (mouseButton == 0) {
@@ -1059,34 +1307,20 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
         int mouseX = Mouse.getEventX() * width / mc.displayWidth - guiLeft;
-        if (wheel != 0 && tab == Tab.BREAKS && mouseX < 5 + BREAK_LIST_W) {
+        if (wheel != 0 && page == Page.BREAKS && mouseX < 5 + BREAK_LIST_W) {
             breakScroll += wheel > 0 ? -1 : 1;
         } else if (wheel != 0) {
-            scroll += wheel > 0 ? -1 : 1;
-            if (scroll < 0) {
-                scroll = 0;
-            }
+            scrolls[page.ordinal()] = Math.max(0, scroll() + (wheel > 0 ? -1 : 1));
         }
     }
 
     @Override
     protected void keyTyped(char typedChar, int keyCode) throws IOException {
-        if (callSign.isFocused()) {
-            if (keyCode == Keyboard.KEY_RETURN) {
-                sendCallSign();
-                callSign.setFocused(false);
-                return;
-            }
-            if (keyCode != Keyboard.KEY_ESCAPE) {
-                callSign.textboxKeyTyped(typedChar, keyCode);
-                return;
-            }
-        }
-        List<GuiTextField> fields = tabFields();
+        List<GuiTextField> fields = pageFields();
         for (GuiTextField field : fields) {
             if (field.isFocused()) {
                 if (keyCode == Keyboard.KEY_RETURN) {
-                    submitFields();
+                    submit(field);
                     field.setFocused(false);
                     return;
                 }
@@ -1117,7 +1351,7 @@ public class ScreenPlayoutWorkstation extends GuiContainer {
     /** For the in-world monitor: the same clock text the screen shows. */
     public static String countdownFor(RadioStation station, long now) {
         long end = station.getAirEnd();
-        if (!station.getProgram().isOnAir()) {
+        if (!station.getProgram().hasProgramme()) {
             return "--:--";
         }
         if (end < 0) {

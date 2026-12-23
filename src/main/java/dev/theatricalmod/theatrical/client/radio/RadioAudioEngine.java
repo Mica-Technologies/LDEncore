@@ -7,8 +7,12 @@ package dev.theatricalmod.theatrical.client.radio;
 
 import dev.theatricalmod.theatrical.TheatricalConfigHandler;
 import dev.theatricalmod.theatrical.TheatricalMod;
+import dev.theatricalmod.theatrical.network.TheatricalNetworkHandler;
+import dev.theatricalmod.theatrical.network.VoiceUpPacket;
 import dev.theatricalmod.theatrical.radio.RadioRegistry;
+import dev.theatricalmod.theatrical.radio.RadioStation;
 import dev.theatricalmod.theatrical.radio.StationProgram;
+import dev.theatricalmod.theatrical.radio.VoiceRelay;
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityRadioPlayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
@@ -51,6 +55,9 @@ import java.util.UUID;
  * {@link #TAILS} and carries on under the ID until the cut. A live stream is kept, unheard, until
  * the ID is over, so it is back at once rather than after connecting again.
  *
+ * While a studio's microphone is open its voice plays over the programme ({@link #VOICES}), which is
+ * turned down for it. This client then keeps asking the server for the voice; nobody is sent it unasked.
+ *
  * Each station plays on one of the sources {@link RadioSources} reserved; with none free, a
  * station waits rather than asking OpenAL for one every tick.
  */
@@ -68,6 +75,13 @@ public final class RadioAudioEngine {
     private static final Map<UUID, StationStream> STREAMS = new HashMap<>();
     /** Streams a Legal ID interrupted, by station. */
     private static final Map<UUID, StationStream> TAILS = new HashMap<>();
+    /** Voices from studio microphones, by station and then microphone; null where nobody has spoken. */
+    private static final Map<UUID, VoiceStream[]> VOICES = new HashMap<>();
+    /** The tick at which to ask the server for a station's voices again. */
+    private static final Map<UUID, Long> ASK_AT = new HashMap<>();
+    /** How far each station's programme is turned down for a voice: 1 is not at all. */
+    private static final Map<UUID, Float> DUCKS = new HashMap<>();
+    private static final float DUCKED = 0.22F;
     private static final Map<UUID, Float> LEVELS = new HashMap<>();
     private static final java.util.Set<String> FINISHED = new java.util.HashSet<>();
     private static final Map<UUID, Long> RETRY_AT = new HashMap<>();
@@ -88,7 +102,24 @@ public final class RadioAudioEngine {
 
     /** Whether this client is playing that station's audio. */
     public static boolean isPlaying(@Nullable UUID station) {
-        return station != null && STREAMS.containsKey(station);
+        return station != null && (STREAMS.containsKey(station) || VOICES.containsKey(station));
+    }
+
+    /** A frame of voice has come from a station's microphone. */
+    public static void onVoice(UUID station, int mic, byte[] frame) {
+        // Heard here in the last tick, or it would have no place to play from.
+        if (mic >= RadioStation.MICS || !DUCKS.containsKey(station)) {
+            return;
+        }
+        VoiceStream[] voices = VOICES.computeIfAbsent(station, id -> new VoiceStream[RadioStation.MICS]);
+        if (voices[mic] == null) {
+            int source = RadioSources.acquire();
+            if (source < 0) {
+                return;
+            }
+            voices[mic] = new VoiceStream(source);
+        }
+        voices[mic].add(frame);
     }
 
     /** The live stream's latest "now playing" text for a station heard here, or "". */
@@ -156,7 +187,7 @@ public final class RadioAudioEngine {
                 && mc.gameSettings.getSoundLevel(SoundCategory.RECORDS) > 0F;
         ticks++;
         PortableRadios.INSTANCE.tick();
-        boolean ready = RadioSources.refresh(TheatricalConfigHandler.RADIO.maxStations * 2);
+        boolean ready = RadioSources.refresh(TheatricalConfigHandler.RADIO.maxStations * (2 + RadioStation.MICS));
         if (world == null || listener == null || !TheatricalConfigHandler.RADIO.playAudio || !audible || !ready) {
             stopAll();
             return;
@@ -269,6 +300,21 @@ public final class RadioAudioEngine {
             }
             return !wanted;
         });
+        VOICES.entrySet().removeIf(entry -> {
+            Heard h = keep.get(entry.getKey());
+            boolean any = false;
+            VoiceStream[] voices = entry.getValue();
+            for (int mic = 0; mic < voices.length; mic++) {
+                if (voices[mic] != null && (h == null || !h.program.isMicOpen() && !voices[mic].isBusy())) {
+                    voices[mic].close();
+                    voices[mic] = null;
+                }
+                any |= voices[mic] != null;
+            }
+            return !any;
+        });
+        DUCKS.keySet().retainAll(keep.keySet());
+        ASK_AT.keySet().retainAll(keep.keySet());
         for (Heard h : keep.values()) {
             if (h.program.standby != null) {
                 ClipLoader.prepare(h.program.standby);
@@ -276,12 +322,20 @@ public final class RadioAudioEngine {
             StationStream stream = STREAMS.get(h.program.stationId);
             double distance = Math.sqrt(h.distanceSq);
             float falloff = h.atListener ? 1F : (float) Math.max(0D, 1D - distance / h.fadeRange);
-            float gain = categoryVolume * h.volume * falloff * h.program.fadeGain(worldTime);
+            float voiceGain = categoryVolume * h.volume * falloff;
+            float voiceLevel = playVoice(h, voiceGain);
+            float gain = voiceGain * duck(h.program) * h.program.fadeGain(worldTime);
             StationStream tail = TAILS.get(h.program.stationId);
             if (tail != null && !tail.update(h.x, h.y, h.z, worldTime < h.program.tailCut ? gain : 0F, paused)) {
                 closeTail(h.program.stationId);
             }
-            if (stream == null && FINISHED.contains(h.program.streamKey())) {
+            if (stream == null && voiceLevel > 0F) {
+                LEVELS.put(h.program.stationId, voiceLevel);
+            }
+            if (stream == null && (!h.program.hasProgramme() || FINISHED.contains(h.program.streamKey()))) {
+                if (voiceLevel <= 0F) {
+                    LEVELS.remove(h.program.stationId);
+                }
                 continue;
             }
             if (stream == null) {
@@ -310,9 +364,46 @@ public final class RadioAudioEngine {
                 LEVELS.remove(h.program.stationId);
                 RETRY_AT.put(h.program.stationId, ticks + RETRY_TICKS);
             } else {
-                LEVELS.put(h.program.stationId, stream.level() * h.program.fadeGain(worldTime));
+                if (h.program.upNext != null && stream.isSounding()) {
+                    // Only now: downloads go one at a time, and what is on air comes first.
+                    ClipLoader.prepare(h.program.upNext);
+                }
+                LEVELS.put(h.program.stationId, Math.max(voiceLevel,
+                        stream.level() * duck(h.program) * h.program.fadeGain(worldTime)));
             }
         }
+    }
+
+    /** Keeps the voices from a station's microphones coming in and playing. Returns how loud they are. */
+    private static float playVoice(Heard h, float gain) {
+        UUID station = h.program.stationId;
+        // A talker asks too: they hear the other microphone, though never their own voice.
+        if (h.program.isMicOpen() && ticks >= ASK_AT.getOrDefault(station, 0L)) {
+            ASK_AT.put(station, ticks + VoiceRelay.ASK_TICKS);
+            TheatricalNetworkHandler.MAIN.sendToServer(VoiceUpPacket.listen(station));
+        }
+        float to = h.program.isMicOpen() ? DUCKED : 1F;
+        float from = DUCKS.getOrDefault(station, to);
+        // Down in a third of a second, back up in one.
+        DUCKS.put(station, to < from ? Math.max(to, from - 0.12F) : Math.min(to, from + 0.04F));
+        float level = StudioMicrophone.isOpen(station) ? StudioMicrophone.level() : 0F;
+        VoiceStream[] voices = VOICES.get(station);
+        for (int mic = 0; voices != null && mic < voices.length; mic++) {
+            if (voices[mic] == null) {
+                continue;
+            }
+            if (voices[mic].update(h.x, h.y, h.z, gain)) {
+                level = Math.max(level, voices[mic].level());
+            } else {
+                voices[mic].close();
+                voices[mic] = null;
+            }
+        }
+        return level;
+    }
+
+    private static float duck(StationProgram program) {
+        return DUCKS.getOrDefault(program.stationId, 1F);
     }
 
     private static void closeTail(UUID station) {
@@ -327,9 +418,16 @@ public final class RadioAudioEngine {
             tail.close();
         }
         TAILS.clear();
-        if (STREAMS.isEmpty()) {
-            return;
+        for (VoiceStream[] voices : VOICES.values()) {
+            for (VoiceStream voice : voices) {
+                if (voice != null) {
+                    voice.close();
+                }
+            }
         }
+        VOICES.clear();
+        ASK_AT.clear();
+        DUCKS.clear();
         for (StationStream stream : STREAMS.values()) {
             stream.close();
         }

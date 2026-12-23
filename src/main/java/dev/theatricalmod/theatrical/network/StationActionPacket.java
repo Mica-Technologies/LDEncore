@@ -8,6 +8,7 @@ package dev.theatricalmod.theatrical.network;
 import dev.theatricalmod.theatrical.TheatricalConfigHandler;
 import dev.theatricalmod.theatrical.radio.LiveStreams;
 import dev.theatricalmod.theatrical.radio.RadioStation;
+import dev.theatricalmod.theatrical.radio.VoiceRelay;
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -19,6 +20,8 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
+import javax.annotation.Nullable;
+
 /** Client -> server: an operator action on a playout workstation's screen. */
 public class StationActionPacket implements IMessage {
 
@@ -28,7 +31,7 @@ public class StationActionPacket implements IMessage {
         LOG_CUE, LOG_CLEAR, LOG_FILL, LOG_SHUFFLE, SET_CALL_SIGN, SET_FREQUENCY,
         /** a = live source index: on air until Go or Fade/Stop. */
         LIVE_TAKE,
-        /** a = live source index, b = minutes: into the log. */
+        /** a = live source index, b = seconds, text = log row to go after: into the log. */
         LIVE_LOG,
         /** text = name + '|' + address; operators only. */
         LIVE_ADD,
@@ -41,7 +44,7 @@ public class StationActionPacket implements IMessage {
         BREAK_NEW,
         /** a = break id, for this and the rest of the break actions. */
         BREAK_REMOVE,
-        /** text = name + '|' + minutes past the hour. */
+        /** text = name + '|' + times past the hour, as AdBreak reads them. */
         BREAK_EDIT,
         /** b = log row to go after, or -1 for the end. */
         BREAK_LOG,
@@ -50,7 +53,7 @@ public class StationActionPacket implements IMessage {
         /** b = index in the break, for this and the next two. */
         BREAK_ITEM_REMOVE, BREAK_ITEM_UP, BREAK_ITEM_DOWN,
         SWEEP_TOGGLE, SWEEP_STYLE,
-        /** b = log row to go after, or -1 for the end. */
+        /** a = the Legal ID the row airs, or -1 for the next in turn; b = log row to go after, or -1 for the end. */
         SWEEP_LOG,
         SWEEP_NOW,
         /** a = track index or cart ref to serve as a Legal ID. */
@@ -60,7 +63,18 @@ public class StationActionPacket implements IMessage {
         /** a = place in the list of Legal IDs. */
         ID_REMOVE,
         /** a = cart id, b = length in ms, text = hash of the words measured. */
-        SPEECH_LENGTH
+        SPEECH_LENGTH,
+        /** a = log row, b = seconds as in LogItem: a length, or for a music row the time it plays until. */
+        LOG_LENGTH,
+        /** a = AutoSweep log row, b = the Legal ID it airs, or -1 for the next in turn. */
+        LOG_ID,
+        /** b = log row to go after, or -1 for the end. */
+        MUSIC_LOG,
+        MIC_ON,
+        /** Cuts everyone off. */
+        MIC_OFF,
+        TEMPERATURE_UNIT,
+        GUEST_MODE
     }
 
     private static final int MAX_TEXT = LiveStreams.MAX_NAME + 1 + LiveStreams.MAX_URL;
@@ -213,7 +227,7 @@ public class StationActionPacket implements IMessage {
                             break;
                         case SPOT_ADD: {
                             String[] parts = split(message.text);
-                            RadioStation.LiveSource source = LiveStreams.clean(parts[0], parts[1]);
+                            RadioStation.LiveSource source = LiveStreams.cleanAudio(parts[0], parts[1]);
                             if (source != null && !station.addSpot(source, message.b)) {
                                 player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
                                         + "This station already has " + RadioStation.MAX_CARTS + " spots and spoken IDs"), true);
@@ -256,7 +270,7 @@ public class StationActionPacket implements IMessage {
                             station.toggleSweepFade();
                             break;
                         case SWEEP_LOG:
-                            station.addSweepToLog(message.b);
+                            station.addSweepToLog(message.a, message.b);
                             break;
                         case SWEEP_NOW:
                             station.sweepNow(now);
@@ -274,6 +288,36 @@ public class StationActionPacket implements IMessage {
                             break;
                         case SPEECH_LENGTH:
                             station.measured(message.a, message.b, number(message.text, 0));
+                            break;
+                        case LOG_LENGTH:
+                            station.setRowSeconds(message.a, message.b);
+                            break;
+                        case LOG_ID:
+                            station.setRowId(message.a, message.b);
+                            break;
+                        case MUSIC_LOG:
+                            station.addMusicToLog(message.b);
+                            break;
+                        case MIC_ON:
+                            tell(player, VoiceRelay.open(player, station));
+                            break;
+                        case MIC_OFF:
+                            if (VoiceRelay.mayTalk(player)) {
+                                for (int mic = 0; mic < RadioStation.MICS; mic++) {
+                                    VoiceRelay.close(player.world, station, mic);
+                                }
+                            }
+                            break;
+                        case GUEST_MODE:
+                            if (VoiceRelay.mayTalk(player)) {
+                                station.toggleGuestMode();
+                                if (!station.isGuestMode()) {
+                                    VoiceRelay.close(player.world, station, RadioStation.GUEST_MIC);
+                                }
+                            }
+                            break;
+                        case TEMPERATURE_UNIT:
+                            station.nextTemperatureUnit();
                             break;
                         default:
                             break;
@@ -297,8 +341,15 @@ public class StationActionPacket implements IMessage {
             }
         }
 
-        private static boolean mayEditStreams(EntityPlayerMP player) {
-            return TheatricalConfigHandler.RADIO.opsMayAddStreams && player.canUseCommand(2, "");
+        private static void tell(EntityPlayerMP player, @Nullable String problem) {
+            if (problem != null) {
+                player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW + problem), true);
+            }
         }
+    }
+
+    /** Whether a player may add web addresses, and a logo, to a station. */
+    static boolean mayEditStreams(EntityPlayerMP player) {
+        return TheatricalConfigHandler.RADIO.opsMayAddStreams && player.canUseCommand(2, "");
     }
 }

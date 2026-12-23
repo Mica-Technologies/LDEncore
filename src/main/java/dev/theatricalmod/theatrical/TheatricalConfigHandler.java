@@ -118,10 +118,22 @@ public final class TheatricalConfigHandler {
 
         @Config.Comment({
                 "Whether operators (permission level 2) may type in web addresses of their own on a",
-                "workstation: streams besides the list above, and MP3 recordings for the Spots tab.",
+                "workstation: streams besides the list above, recordings for the Catalog, and a logo.",
                 "Other players can only use what is already there."
         })
         public boolean opsMayAddStreams = true;
+
+        @Config.Comment({
+                "Whether a player at a playout workstation may go on air with their own voice, from the",
+                "Special Events tab. Every player listening to the station hears it."
+        })
+        public boolean allowMicrophone = true;
+
+        @Config.Comment({
+                "Whether the studio's main microphone is for operators (permission level 2) only. They can",
+                "turn on a station's guest mode, which lets anyone at the desk use a second one beside it."
+        })
+        public boolean microphoneOpsOnly = true;
 
         @Config.Comment("How far from its playout workstation an antenna picks up the studio feed, in blocks")
         @Config.RangeInt(min = 4, max = 256)

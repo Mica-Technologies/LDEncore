@@ -8,7 +8,7 @@ headsets, a desktop tower, an equipment rack with blinking gear, and a desk to p
 
 The music is the **Alto Radio** library, by Mica Technologies: 41 tracks, streamed to each
 player's game when they first hear them and kept on disk afterwards. A station can also put an
-internet radio stream on air from the **Live Events** tab.
+internet radio stream on air, or your own voice, from the **Special Events** tab.
 
 ## Build a station
 
@@ -49,32 +49,99 @@ antennas carry the same frequency, a radio hears the stronger.
 
 ## The playout screen
 
-The workstation's screen is laid out like the playout software real stations use:
+The workstation's screen, the **Encore AirDeck**, is laid out like the playout software real stations
+use. At the top:
 
 - **On air**: the title, a big countdown to its end, and a bar of its progress. **Auto** plays
   the log through, one item after another, and wraps at the end. **Fade/Stop** fades out what is
   playing. **Stop After** lets the current item finish and then stops.
 - **Next** and **Go**: the cued item, and the button that puts it on air now. Space is Go too.
-- **Log**: the running order. Each row shows how long until it starts. Select a row, then
-  **Cue** it, move it **Up** or **Down**, or **Remove** it. **Fill** puts the whole library in the
-  log, **Shuffle** does the same in random order, and **Clear** empties it. New items go after the
-  selected row, or at the end when none is selected; click a selected row again to deselect it.
-- **Hot Buttons**: eight one-press tracks, such as jingles, played out of the log's order.
-- **Library**: every track. Select one, then **Add to log**, or assign it to a hot button.
-- **Live Events**, **Spots**, **Breaks**, **AutoSweep**: see below.
-- **Footer**: the station's call sign (type it, up to eight letters and numbers) and its
-  frequency (FM, 87.9 to 107.9 in steps of 0.2).
 
-The monitor on the desk shows the same thing live, readable from a few blocks away.
+Under that are three tabs, for running the show: **Live**, **Hot Buttons** and **Special Events**. The blue
+bar along the bottom has the station's logo, name and frequency, the temperature outside and the
+station's clock, with a green button at each end:
 
-## Live events
+- **Menu** opens the settings: **AutoSweep** (the Legal IDs) and **Station** (call sign, frequency, logo,
+  temperature).
+- **Catalog** opens what the log is made from: the **Library**, **Spots** and **Breaks**.
 
-The **Live Events** tab lists the streams the station can take on air: the ones the server sets
+Press the button again, or a tab, to go back to the show. The clock is the server's real one, which is
+also what the hour is measured by. The monitor on the desk shows the same things live, readable from
+a few blocks away.
+
+### Live: the log
+
+The **Live** tab is the running order. Each row shows the time of day it will start and how long it
+plays. Click a row to select it (it gets a dark outline), then:
+
+- **Cue** it, move it **Up** or **Down**, or **Remove** it. After a removal the row that moved into its place is
+  selected, so pressing Remove again removes that one. **Unselect** lets go of the row.
+- Set its **Length**, as minutes and seconds: `2:35`. The row fades out to end then. **All of it** goes back
+  to the item's own length. A length you set is marked with `=`.
+
+New rows go after the selected one, or at the end when none is selected. **Fill** puts the whole library
+in the log, **Shuffle** does the same in random order, and **Clear** empties it.
+
+### An hour that comes out even
+
+**+ Music** adds a row that plays songs from the library until a time you set, then fades. Its **Until** field is
+minutes and seconds past the hour, such as `52:30`; **The Legal ID** makes it play until the ID is due.
+Songs are picked at random and none repeats until the whole library has played. A typical hour:
+
+1. Music until `20:00`, then a break.
+2. Music until `50:00`, then a break.
+3. Music until the Legal ID, then an AutoSweep row.
+
+The log loops, so that is every hour. The line under the log says how the hour comes out: *Legal ID
+row ends on the hour*, or how much before or after :00. If the hour is too long, the Legal ID still airs on time when
+**AutoSweep** is on, and cuts or fades what is playing. With no Legal ID set up, nothing is cut.
+
+### Hot buttons
+
+Eight one-press tracks, such as jingles, played out of the log's order. Set what each one plays from the
+Library or Spots pages of the Catalog.
+
+### Logo and temperature
+
+On **Menu**, **Station**:
+
+- **Logo** (operators only): type where a picture is and press **Set**: a web address, a file in a resource pack you have on
+  (`mypack:textures/logo.png`), or the name of a file you put in the folder that **Folder** opens
+  (`theatrical/logos` in your game folder). PNG, JPG, GIF and BMP work;
+  it is made small and saved with the station, so everyone sees it.
+- **Outside** switches the temperature between Fahrenheit, Celsius and not shown. With City Super Mod
+  installed it is that mod's outdoor temperature; without it, it is worked out from the biome, the
+  height, the time of day and the weather.
+
+## Special events
+
+### Talk on the air
+
+Press **Go live** on the **Special Events** tab and talk. Everyone listening to the station, on a radio, a
+studio speaker or another mod's portable radio, hears you, and the music goes down under your voice.
+Press **Stop talking** when you are done. *MIC LIVE* stays at the top of your screen for as long as your
+microphone is open, also with the AirDeck closed.
+
+- The main microphone is for operators (level 2), one at a time.
+- **Guests off/on** turns on guest mode: a second microphone beside the main one, which anyone at the desk
+  may use. The host and the guest hear each other. Turning guest mode off cuts the guest.
+- An operator who finds the microphone in use can press **Cut mic**.
+- The microphone closes by itself if you go more than 16 blocks from the workstation.
+- You do not hear yourself, only the music going down.
+- It uses your computer's default microphone, or the one picked in LDIC's sound settings when that mod is
+  installed. With City Super Mod's Technology module, its microphone settings (on or off, gain,
+  automatic gain) apply here too.
+- The server can turn microphones off, or open the main one to everybody: see
+  [Configuration](../reference/configuration.md#radio).
+
+### Live streams
+
+The same tab lists the streams the station can take on air: the ones the server sets
 in its configuration, then any the station's operators added. Select one, then:
 
 - **Take live** puts it on air now. It stays on until you press **Fade/Stop** or **Go** on
   something else; the countdown counts up while it runs.
-- **Add to log** schedules it for the length you choose (5 minutes to 4 hours) at the selected
+- **Add to log** schedules it for the **Length** you type, in minutes and seconds (`7:30`), at the selected
   point of the log, so Auto plays it between songs and moves on when its time is up.
 
 The stream's now-playing text, when it sends one, shows on the AirDeck and on portable radios that
@@ -92,16 +159,18 @@ Oxnard, Reno and Boston; see [Configuration](../reference/configuration.md#radio
 
 ## Spots and ad breaks
 
-A **spot** is a recording that is not music: an ad, a news report, the weather. The **Spots** tab
-lists the ones this station can use. Operators (level 2) add one by typing a **Name** and the web
-address of an MP3 file, then **Add**. The game downloads the file to measure its length, so it
-takes a moment to appear. From there, **Add to log** plays a spot on its own, and **Set as hot**
+A **spot** is a recording that is not music: an ad, a news report, the weather. The **Spots** page of the
+**Catalog** lists the ones this station can use. Operators (level 2) add one by typing a **Name** and where
+the recording is, then **Add**. It can be an MP3 or an OGG (Vorbis) file, either at a web address or in a
+resource pack (`mypack:radio/ad.ogg`). A listener without that resource pack hears silence in its
+place, so use one that the server gives to everyone. The game reads the file to measure its length,
+so it takes a moment to appear. From there, **Add to log** plays a spot on its own, and **Set as hot**
 puts it on a hot button.
 
 A **break** is a set of spots that airs as one item. To make one:
 
-1. On the **Breaks** tab, press **New** and give the break a name.
-2. On the **Spots** tab, or in the **Library**, select an item and press **Add to** *(its name)*. Repeat
+1. On the Catalog's **Breaks** page, press **New** and give the break a name.
+2. On the **Spots** page, or in the **Library**, select an item and press **Add to** *(its name)*. Repeat
    for each one, in the order they should air. A break can be as long as you like.
 3. Back on **Breaks**, change the order with **Up** and **Down**, or remove an item with
    **Take out**.
@@ -109,34 +178,39 @@ A **break** is a set of spots that airs as one item. To make one:
 Then choose when it airs, either way or both:
 
 - **Add to log** puts the break in the running order.
-- **At minutes** airs it at set times past every hour, up to four of them: `20,50` means :20 and
-  :50. It waits for the current song to end, then the log carries on where it was. It needs
-  **Auto** on.
+- **Airs at** plays it at set times past every hour, up to four of them, to the second: `20:00,52:30`. A
+  number alone is minutes, so `20,50` works too. It waits for the current song to end, then the log
+  carries on where it was. It needs **Auto** on.
 
 Once a break starts, every spot in it plays, then the station moves on.
 
 ## AutoSweep and the Legal ID
 
-Real stations identify themselves at the top of every hour. **AutoSweep** does that for yours: on
-the hour, by the server's real-world clock and not the game's day, it airs the **Legal ID** and
-then moves the log on. Turn it on with the **AutoSweep off/on** button. It works while the station
-is on air with **Auto** on.
+Real stations identify themselves at the top of every hour. **AutoSweep** does that for yours: it
+starts the **Legal ID** just early enough to end on the hour, by the server's real-world clock and not
+the game's day, and then moves the log on. Turn it on with the **AutoSweep off/on** button, under **Menu**. It
+works while the station is on air with **Auto** on.
 
 - **Style: Cut** starts the ID on top of the song and cuts the song off partway through.
   **Style: Fade** fades the song out, then plays the ID.
-- Afterwards the log jumps to its next **AutoSweep** row, so you can line up what follows each
-  hour. With no such row it plays the next item. **Add row to log** adds one.
+- Afterwards the log jumps to its next **AutoSweep** row and goes on after it, so you can line up what follows each
+  hour. With no such row it plays the next item.
+- After a Legal ID the station always carries on, even with **Auto** off or **Stop After** on.
+- To choose which ID airs at a point in the log, select the ID and press **Add this ID to log**. With none
+  selected, the row takes whichever is next in turn. You can change a row's ID later: select it on the Live tab and
+  press the ID's name.
 - If the log reaches an AutoSweep row by itself, the ID airs right away.
 - An ID that aired in the ten minutes before the hour, from its row or from **Sweep now**, counts as
-  that hour's, and AutoSweep does not repeat it. The tab says so.
+  that hour's, and AutoSweep does not repeat it. The page says so.
 - During an ad break, the current spot finishes, the ID airs, and the break carries on.
 - A live stream comes back after the ID.
 - **Sweep now** runs one at once.
 
-A station can keep up to eight IDs, and takes them in turn. There are two kinds:
+A station can keep up to eight IDs, and takes them in turn; one that is stopped before its end keeps its
+turn. There are two kinds:
 
-- **A recording**: select it on the **Spots** tab and press **Use as Legal ID**.
-- **Spoken text**: type it on the **AutoSweep** tab, choose a voice and press **Add**. `{call}` and
+- **A recording**: select it on the **Spots** page and press **Use as Legal ID**.
+- **Spoken text**: type it on the **AutoSweep** page, choose a voice and press **Add**. `{call}` and
   `{freq}` become the station's call sign and frequency. For example: *You are listening to
   {call} {freq} FM. Independence, California. Serving the Eastern Sierra.* If the voice reads a
   call sign as a word, type its letters with spaces: *K S R W*.

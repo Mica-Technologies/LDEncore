@@ -7,6 +7,7 @@ package dev.theatricalmod.theatrical.tiles.radio;
 
 import dev.theatricalmod.theatrical.TheatricalConfigHandler;
 import dev.theatricalmod.theatrical.radio.LiveStreams;
+import dev.theatricalmod.theatrical.radio.OutsideTemperature;
 import dev.theatricalmod.theatrical.radio.RadioRegistry;
 import dev.theatricalmod.theatrical.radio.RadioStation;
 import dev.theatricalmod.theatrical.radio.RadioWorldData;
@@ -57,6 +58,10 @@ public class TileEntityPlayoutWorkstation extends TileEntityTheatricalBase {
     /** Client: the server's live stream list, as last sent. */
     private List<RadioStation.LiveSource> clientPresets = Collections.emptyList();
     private boolean clientOpsMayAdd;
+    private boolean clientMicAllowed;
+    private boolean clientMicOpsOnly;
+    /** Client: how far the server's clock, in the server's time zone, is ahead of this one's, in ms. */
+    private long clientClockOffset;
 
     @Override
     public void onLoad() {
@@ -148,6 +153,9 @@ public class TileEntityPlayoutWorkstation extends TileEntityTheatricalBase {
             return null;
         }
         if (world.isRemote) {
+            if (clientView != null) {
+                clientView.setClock(world.getTotalWorldTime(), System.currentTimeMillis() + clientClockOffset);
+            }
             return clientView;
         }
         return stationId == null ? null : RadioWorldData.get(world).station(stationId);
@@ -204,6 +212,22 @@ public class TileEntityPlayoutWorkstation extends TileEntityTheatricalBase {
         return world.isRemote ? clientOpsMayAdd : TheatricalConfigHandler.RADIO.opsMayAddStreams;
     }
 
+    /** The temperature outside, for the screen's footer and the monitor; "" when the station hides it. */
+    public String temperatureText() {
+        RadioStation station = station();
+        return station == null ? "" : OutsideTemperature.text(world, pos, station.getTemperatureUnit());
+    }
+
+    /** Client: whether the main microphone is for operators only. */
+    public boolean isMicOpsOnly() {
+        return clientMicOpsOnly;
+    }
+
+    /** Client: whether the server lets anyone, or operators, use the microphone. */
+    public boolean isMicAllowed() {
+        return clientMicAllowed;
+    }
+
     // --- Save and sync ---
 
     @Override
@@ -225,6 +249,9 @@ public class TileEntityPlayoutWorkstation extends TileEntityTheatricalBase {
             }
             clientPresets = presets;
             clientOpsMayAdd = nbt.getBoolean("OpsMayAdd");
+            clientMicAllowed = nbt.getBoolean("MicAllowed");
+            clientMicOpsOnly = nbt.getBoolean("MicOpsOnly");
+            clientClockOffset = nbt.getLong("ClockNow") - System.currentTimeMillis();
         } else {
             savedState = state == null ? null : state.copy();
         }
@@ -255,6 +282,9 @@ public class TileEntityPlayoutWorkstation extends TileEntityTheatricalBase {
         }
         tag.setTag("Presets", list);
         tag.setBoolean("OpsMayAdd", TheatricalConfigHandler.RADIO.opsMayAddStreams);
+        tag.setBoolean("MicAllowed", TheatricalConfigHandler.RADIO.allowMicrophone);
+        tag.setBoolean("MicOpsOnly", TheatricalConfigHandler.RADIO.microphoneOpsOnly);
+        tag.setLong("ClockNow", RadioWorldData.localClockMs());
         return tag;
     }
 

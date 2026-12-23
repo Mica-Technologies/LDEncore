@@ -9,10 +9,13 @@ import dev.theatricalmod.theatrical.TheatricalConfigHandler;
 import dev.theatricalmod.theatrical.TheatricalMod;
 import dev.theatricalmod.theatrical.radio.Cart;
 import dev.theatricalmod.theatrical.radio.Clip;
+import dev.theatricalmod.theatrical.radio.LiveStreams;
 import javazoom.jl.decoder.Bitstream;
 import javazoom.jl.decoder.BitstreamException;
 import javazoom.jl.decoder.Header;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.IResource;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -21,8 +24,10 @@ import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,6 +35,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Map;
@@ -80,12 +86,12 @@ public final class RadioCache {
         File file = new File(dir(), fileName.replaceAll("[^A-Za-z0-9._-]", "_"));
         synchronized (LOCK) {
             if (file.isFile() && file.length() > 0) {
-                if (looksLikeMp3(file)) {
+                if (looksLikeAudio(file)) {
                     file.setLastModified(System.currentTimeMillis());
                     return file;
                 }
                 // Not audio (an error page saved by an earlier version, or a damaged file): fetch again.
-                TheatricalMod.LOGGER.warn("Radio: {} in the cache is not an MP3; downloading it again", file.getName());
+                TheatricalMod.LOGGER.warn("Radio: {} in the cache is not audio; downloading it again", file.getName());
                 file.delete();
             }
             Long failedAt = FAILED.get(url);
@@ -95,8 +101,8 @@ public final class RadioCache {
             File part = new File(file.getPath() + ".part");
             try {
                 download(url, part, guarded);
-                if (!looksLikeMp3(part)) {
-                    throw new IOException("not an MP3: " + url);
+                if (!looksLikeAudio(part)) {
+                    throw new IOException("not an MP3 or OGG: " + url);
                 }
                 if (file.exists() && !file.delete()) {
                     throw new IOException("could not replace " + file);
@@ -120,7 +126,7 @@ public final class RadioCache {
      */
     static File fetchClip(Clip clip, BooleanSupplier stopped) throws IOException, InterruptedException {
         if (!clip.isSpeech()) {
-            return fetch(clip.url, clipName(clip.audioKey(), ".mp3"), true);
+            return LiveStreams.isPackFile(clip.url) ? fromPack(clip) : fetch(clip.url, clipName(clip.audioKey(), ".mp3"), true);
         }
         File file = new File(dir(), clipName(clip.audioKey(), ".wav"));
         synchronized (SPEECH_LOCK) {
@@ -144,6 +150,43 @@ public final class RadioCache {
     }
 
     /**
+     * A recording from a resource pack, copied out so the decoder can join it anywhere. A listener
+     * without the pack hears nothing.
+     */
+    private static File fromPack(Clip clip) throws IOException {
+        File file = new File(dir(), clipName(clip.audioKey(), ".mp3"));
+        synchronized (LOCK) {
+            byte[] data = readPack(clip.url, MAX_CLIP_BYTES);
+            if (file.isFile() && file.length() == data.length) {
+                file.setLastModified(System.currentTimeMillis());
+                return file;
+            }
+            Files.write(file.toPath(), data);
+        }
+        prune(file);
+        return file;
+    }
+
+    /** A file from the resource packs this game has on. */
+    static byte[] readPack(String name, long most) throws IOException {
+        try (IResource resource = Minecraft.getMinecraft().getResourceManager().getResource(new ResourceLocation(name));
+             InputStream in = resource.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] part = new byte[16384];
+            int n;
+            while ((n = in.read(part)) > 0) {
+                out.write(part, 0, n);
+                if (out.size() > most) {
+                    throw new IOException("larger than " + (most >> 20) + " MB");
+                }
+            }
+            return out.toByteArray();
+        } catch (FileNotFoundException e) {
+            throw new IOException("no file " + name + " in your resource packs");
+        }
+    }
+
+    /**
      * Downloads a recording an operator is adding, whatever is cached for its address, and returns
      * its length in milliseconds. It is kept under its address and length, so a file replaced at
      * the same address and added again is a new one to every listener.
@@ -151,10 +194,14 @@ public final class RadioCache {
     static long addRecording(String url) throws IOException {
         File part = File.createTempFile("adding", ".part", dir());
         try {
-            download(url, part, true);
-            long ms = looksLikeMp3(part) ? mp3Ms(part) : 0L;
+            if (LiveStreams.isPackFile(url)) {
+                Files.write(part.toPath(), readPack(url, MAX_CLIP_BYTES));
+            } else {
+                download(url, part, true);
+            }
+            long ms = OggAudio.isOgg(part) ? OggAudio.lengthMs(part) : looksLikeAudio(part) ? mp3Ms(part) : 0L;
             if (ms <= 0L) {
-                throw new IOException("that address is not an MP3 file");
+                throw new IOException("that is not an MP3 or OGG file");
             }
             if (ms > Cart.MAX_RECORDING_MS) {
                 throw new IOException("longer than an hour");
@@ -172,6 +219,7 @@ public final class RadioCache {
         }
     }
 
+    /** The name in the cache. Recordings are all ".mp3" there; what a file is, its first bytes tell. */
     private static String clipName(String key, String extension) {
         return "clip_" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)) + extension;
     }
@@ -242,8 +290,8 @@ public final class RadioCache {
         }
     }
 
-    /** Whether a file starts the way an MP3 does: an ID3 tag, or an MPEG audio frame header. */
-    static boolean looksLikeMp3(File file) {
+    /** Whether a file starts the way an OGG or an MP3 does: an ID3 tag, or an MPEG audio frame header. */
+    static boolean looksLikeAudio(File file) {
         byte[] head = new byte[3];
         try (InputStream in = new FileInputStream(file)) {
             if (in.read(head) != 3) {
@@ -254,7 +302,7 @@ public final class RadioCache {
         }
         boolean id3 = head[0] == 'I' && head[1] == 'D' && head[2] == '3';
         boolean frame = (head[0] & 0xFF) == 0xFF && (head[1] & 0xE0) == 0xE0;
-        return id3 || frame;
+        return id3 || frame || head[0] == 'O' && head[1] == 'g' && head[2] == 'g';
     }
 
     /** Deletes the least recently played files until the cache fits, never the one just fetched. */

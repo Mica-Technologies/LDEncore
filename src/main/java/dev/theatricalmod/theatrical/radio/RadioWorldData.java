@@ -49,6 +49,7 @@ public final class RadioWorldData extends WorldSavedData {
 
     private static final int LINK_TICKS = 40;
     private static final int CHECK_TICKS = 200;
+    private static final int MIC_TICKS = 10;
 
     private final Map<UUID, RadioStation> stations = new LinkedHashMap<>();
     private final Map<BlockPos, Transmitter> transmitters = new HashMap<>();
@@ -233,12 +234,19 @@ public final class RadioWorldData extends WorldSavedData {
     /** Once a world tick, server side. */
     public void tick(World world) {
         long now = world.getTotalWorldTime();
-        // The real clock, in the server's own time zone, so the top of the hour is the server's.
-        long wall = System.currentTimeMillis();
-        long localMs = wall + TimeZone.getDefault().getOffset(wall);
+        long localMs = localClockMs();
         List<RadioStation> changed = null;
         for (RadioStation station : stations.values()) {
+            UUID main = station.getMicPlayer(RadioStation.MAIN_MIC);
+            UUID guest = station.getMicPlayer(RadioStation.GUEST_MIC);
             if (station.update(now, localMs)) {
+                // Nothing has come from a microphone for a while.
+                if (main != null && station.micOf(main) < 0) {
+                    VoiceRelay.tellClosed(world, main, station.getId());
+                }
+                if (guest != null && station.micOf(guest) < 0) {
+                    VoiceRelay.tellClosed(world, guest, station.getId());
+                }
                 if (changed == null) {
                     changed = new ArrayList<>();
                 }
@@ -252,6 +260,11 @@ public final class RadioWorldData extends WorldSavedData {
             }
         }
         ticks++;
+        if (ticks % MIC_TICKS == 0) {
+            for (RadioStation station : stations.values()) {
+                VoiceRelay.check(world, station);
+            }
+        }
         if (ticks % LINK_TICKS == 0) {
             for (Transmitter t : transmitters.values()) {
                 relink(t);
@@ -260,6 +273,12 @@ public final class RadioWorldData extends WorldSavedData {
         if (ticks % CHECK_TICKS == 0) {
             dropOrphans(world);
         }
+    }
+
+    /** The real clock, in the server's own time zone, so the top of the hour is the server's. */
+    public static long localClockMs() {
+        long wall = System.currentTimeMillis();
+        return wall + TimeZone.getDefault().getOffset(wall);
     }
 
     /** Lets a loaded workstation show what its station just did. */
@@ -308,6 +327,8 @@ public final class RadioWorldData extends WorldSavedData {
         NBTTagList list = nbt.getTagList("Stations", Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < list.tagCount(); i++) {
             RadioStation station = RadioStation.read(list.getCompoundTagAt(i));
+            // Whoever was talking when the world was saved is not any more.
+            station.closeMics();
             stations.put(station.getId(), station);
         }
         NBTTagList tx = nbt.getTagList("Transmitters", Constants.NBT.TAG_COMPOUND);

@@ -33,6 +33,50 @@ branch carries the canonical copy of its own section.
 
 Nothing yet.
 
+## 2026.12.23+1
+
+### Added
+
+- **Talk on the air.** *Go live* on the AirDeck's new Special Events tab puts your own microphone on the
+  station, over the music, which goes down under it. Every radio, studio speaker and other mod's
+  portable radio playing the station carries it. *MIC LIVE* stays on the talker's screen while it is open. New
+  options `allowMicrophone` and `microphoneOpsOnly`. The main microphone is for operators; they can turn on
+  *guest mode*, which gives anyone at the desk a second one beside it. City Super Mod's microphone
+  settings apply when its Technology module is installed. The voice is sent only to clients that are
+  playing the station, about 8 KB a second each.
+- **Rows that play music until a time.** *+ Music* on the log picks songs from the library, without
+  repeats, until a minute and second past the hour or until the Legal ID is due, and fades out on it. A line under
+  the log says how far before or after :00 its Legal ID row ends.
+- **A set length for any log row**, to the second. The item fades out to end on it.
+- **Spots and recorded Legal IDs can be OGG as well as MP3, and can come from a resource pack**
+  (`mypack:radio/ad.ogg`) as well as a web address.
+- **A station logo**, from a web address, a resource pack or a picture file, on the AirDeck and the desk's monitor.
+- **The temperature outside** on the AirDeck and the monitor, in Fahrenheit, Celsius or not at all.
+  It is City Super Mod's temperature where that mod is installed.
+- An AutoSweep row can name the Legal ID it airs, and it can be changed on the log.
+
+### Changed
+
+- **The AirDeck has three tabs**: Live (the log), Hot Buttons and Special Events (the microphone and live
+  streams). AutoSweep, the Legal IDs and the station's settings are under a green *Menu* button at the bottom left; the library, spots and
+  breaks are under a green *Catalog* button at the bottom right. The screen is slightly larger.
+- **The Legal ID now ends on the hour** instead of starting on it.
+- Live streams in the log and the times of ad breaks are set in minutes and seconds. Those
+  already saved keep their times.
+- The log shows the time of day each row starts, and the AirDeck's clock is the server's real clock, which the hour
+  is measured by. It used to show the game's time of day.
+- What plays next is downloaded while the current song plays, so its first play does not start with silence.
+
+### Fixed
+
+- **The station went off air after a Legal ID** when Auto was off or Stop After was still on. It now always goes on
+  with the log, and Stop After switches itself off once it has stopped the station.
+- **Removing a row could take several clicks.** The selection could not be seen on the row on air or the one cued, a
+  second click on a row deselected it, and every removal lost the selection. The selected row now has an
+  outline, stays selected when clicked again, and hands over to the row that takes its place.
+- **The wrong Legal ID aired** when a station had several: a log row did not remember which one was meant, and an ID
+  that was cut off still used up its turn.
+
 ## 2026.12.23
 
 ### Added

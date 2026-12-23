@@ -74,6 +74,28 @@ public final class LiveStreams {
         return new RadioStation.LiveSource(n, u);
     }
 
+    /**
+     * As {@link #clean}, for a recording rather than a stream: a web address, or a file in a
+     * resource pack ({@code mypack:radio/ad.ogg}, which is assets/mypack/radio/ad.ogg).
+     */
+    @Nullable
+    public static RadioStation.LiveSource cleanAudio(String name, String from) {
+        String file = from == null ? "" : from.trim().toLowerCase(Locale.ROOT);
+        if (!isPackFile(file) || file.length() > MAX_URL) {
+            return clean(name, from);
+        }
+        String n = name == null ? "" : name.trim().replaceAll("\\p{Cntrl}", "");
+        if (n.isEmpty()) {
+            n = file.substring(file.lastIndexOf('/') + 1 > 0 ? file.lastIndexOf('/') + 1 : file.indexOf(':') + 1);
+        }
+        return new RadioStation.LiveSource(n.length() > MAX_NAME ? n.substring(0, MAX_NAME) : n, file);
+    }
+
+    /** Whether this names a file in a resource pack, in lower case as those must be. */
+    public static boolean isPackFile(String from) {
+        return from.matches("[a-z0-9_.-]+:[a-z0-9_.-][a-z0-9_./-]*") && !from.contains("..");
+    }
+
     public static boolean isHttpUrl(String url) {
         try {
             URI uri = new URI(url);

@@ -179,6 +179,14 @@ final class StationStream {
             }
             return;
         }
+        if (OggAudio.isOgg(file)) {
+            Mono mono = new Mono();
+            OggAudio.decode(file, position, (sample, rate) -> !stopped && mono.add(sample, rate));
+            if (!stopped) {
+                mono.flush();
+            }
+            return;
+        }
         try (InputStream in = new BufferedInputStream(new FileInputStream(file), 65536)) {
             decodeMp3(in, position);
         }
@@ -410,6 +418,11 @@ final class StationStream {
         }
         Float level = queuedLevels.peekFirst();
         return level == null ? 0F : level;
+    }
+
+    /** Whether it has audio to play, rather than still fetching it. */
+    boolean isSounding() {
+        return !queuedBuffers.isEmpty();
     }
 
     /** Whether the track has played to its end. */

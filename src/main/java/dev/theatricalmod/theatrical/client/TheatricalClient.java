@@ -97,6 +97,17 @@ public class TheatricalClient extends TheatricalCommon {
                 dev.theatricalmod.theatrical.client.radio.PortableRadios.INSTANCE.onReception(programs, signals, scan));
     }
 
+    @Override
+    public void onStationVoice(java.util.UUID station, int mic, byte[] frame) {
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            if (frame.length == 0) {
+                dev.theatricalmod.theatrical.client.radio.StudioMicrophone.onClosed(station);
+            } else {
+                dev.theatricalmod.theatrical.client.radio.RadioAudioEngine.onVoice(station, mic, frame);
+            }
+        });
+    }
+
     /**
      * How often the owner's client reads its Art-Net input, in ticks.
      *

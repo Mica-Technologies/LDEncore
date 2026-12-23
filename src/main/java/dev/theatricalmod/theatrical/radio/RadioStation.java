@@ -27,12 +27,20 @@ import java.util.UUID;
  * by itself, and the log loops, so a station runs unattended. Stop After lets the current item
  * finish and then stops. Fade/Stop brings it down over two seconds. Hot buttons fire a track at
  * once, outside the log, after which the log carries on from its cue. A live stream taken from
- * the Live tab stays on air until Go or Fade/Stop; one in the log plays for its set minutes.
+ * the Special Events tab stays on air until Go or Fade/Stop; one in the log plays for its set time.
  *
  * Station events rank above the programme. An ad break airs whole, where the log lists it or at
- * set minutes past the hour once the song ends. AutoSweep airs the Legal ID on the hour by the
- * server's real clock, cutting or fading what is playing; an ad finishes first, a live stream comes
- * back afterwards, and the log moves on to its next AutoSweep row if it has one.
+ * set times past the hour once the song ends. AutoSweep airs the Legal ID so that it ends on the
+ * hour by the server's real clock, cutting or fading what is playing; an ad finishes first, a live
+ * stream comes back afterwards, and the log moves on to its next AutoSweep row if it has one. After
+ * a Legal ID the station always goes on, whatever Auto and Stop After say: they are about the
+ * programme, and an ID is not part of it.
+ *
+ * Any row can be given a set length, and fades out to end on it. A music row picks songs from the
+ * library until a time past the hour, or until the Legal ID is due, so that an hour comes out even.
+ * It is measured against the real clock as it runs, since a busy server's ticks are not.
+ *
+ * The studio's microphone goes over all of this and changes none of it.
  *
  * The station belongs to the world, not to its workstation's chunk ({@link RadioWorldData} holds
  * and ticks it), so it keeps playing through its log while nobody is near the studio. The
@@ -46,7 +54,8 @@ public final class RadioStation {
     public static final int MAX_FREQUENCY = 1079;
     public static final int MAX_CALL_SIGN = 8;
     public static final int MAX_LIVE_SOURCES = 16;
-    public static final int MAX_LIVE_MINUTES = 24 * 60;
+    public static final int MAX_ROW_SECONDS = 24 * 3600;
+    public static final int MIN_ROW_SECONDS = 5;
     public static final int MAX_CARTS = 64;
     public static final int MAX_BREAKS = 16;
     public static final int MAX_IDS = 8;
@@ -56,44 +65,82 @@ public final class RadioStation {
     private static final long CUT_TICKS = 40L;
     /** A Legal ID the log aired this shortly before the hour counts as the hour's: ten minutes. */
     private static final long ID_RECENT_TICKS = 12_000L;
+    private static final long HOUR_MS = 3_600_000L;
+    /** A clock that jumped further than this (a server stopped, a paused game) is not made up for. */
+    private static final long MAX_CLOCK_GAP_MS = 30_000L;
+    /** An ID longer than this does not start any earlier before the hour. */
+    private static final long MAX_LEAD_MS = 300_000L;
+    /** A gap shorter than this, before the time a music row plays to, is not worth a song. */
+    private static final long MIN_MUSIC_TICKS = 100L;
+    /** The microphone closes when nothing has come from it for this long. */
+    private static final long MIC_TIMEOUT_TICKS = 100L;
 
     /**
-     * One log row: a piece of audio (a library track or one of the station's carts), a live stream
-     * for a set number of minutes, an ad break, or the AutoSweep event. Its title and length
-     * depend on the station's lists, so ask the station for them.
+     * One log row: a piece of audio (a library track or one of the station's carts), a live stream,
+     * an ad break, the AutoSweep event, or music from the library until a set time. Its title and
+     * length depend on the station's lists, so ask the station for them.
      */
     public static final class LogItem {
-        public enum Kind { AUDIO, LIVE, BREAK, SWEEP }
+        public enum Kind { AUDIO, LIVE, BREAK, SWEEP, MUSIC }
+
+        /** For {@link #seconds} of a MUSIC row: until the Legal ID is due. */
+        public static final int UNTIL_ID = -1;
 
         public final Kind kind;
-        /** AUDIO: a track index or cart ref. BREAK: the break's id. */
+        /** AUDIO: a track index or cart ref. BREAK: the break's id. SWEEP: its Legal ID, or -1 for the next in turn. */
         public final int ref;
         public final String liveName;
         public final String liveUrl;
-        public final int minutes;
+        /**
+         * LIVE: how long it plays. AUDIO, BREAK: the length it is held to, or 0 for its own.
+         * MUSIC: the second of the hour it plays until, 1 to 3600, or {@link #UNTIL_ID}.
+         */
+        public final int seconds;
 
-        private LogItem(Kind kind, int ref, String liveName, String liveUrl, int minutes) {
+        private LogItem(Kind kind, int ref, String liveName, String liveUrl, int seconds) {
             this.kind = kind;
             this.ref = ref;
             this.liveName = liveName;
             this.liveUrl = liveUrl;
-            this.minutes = minutes;
+            this.seconds = seconds;
         }
 
         public static LogItem audio(int ref) {
             return new LogItem(Kind.AUDIO, ref, "", "", 0);
         }
 
-        public static LogItem live(String name, String url, int minutes) {
-            return new LogItem(Kind.LIVE, -1, name, url, Math.max(1, Math.min(MAX_LIVE_MINUTES, minutes)));
+        public static LogItem live(String name, String url, int seconds) {
+            return new LogItem(Kind.LIVE, -1, name, url, clampLength(seconds));
         }
 
         public static LogItem adBreak(int id) {
             return new LogItem(Kind.BREAK, id, "", "", 0);
         }
 
-        public static LogItem sweep() {
-            return new LogItem(Kind.SWEEP, -1, "", "", 0);
+        public static LogItem sweep(int ref) {
+            return new LogItem(Kind.SWEEP, ref, "", "", 0);
+        }
+
+        public static LogItem music(int until) {
+            return new LogItem(Kind.MUSIC, -1, "", "", until < 0 || until > HourTime.HOUR ? UNTIL_ID
+                    : until == 0 ? HourTime.HOUR : until);
+        }
+
+        private static int clampLength(int seconds) {
+            return Math.max(MIN_ROW_SECONDS, Math.min(MAX_ROW_SECONDS, seconds));
+        }
+
+        /** The same row with another {@link #seconds}; an AutoSweep row has none. */
+        LogItem withSeconds(int value) {
+            switch (kind) {
+                case MUSIC:
+                    return music(value);
+                case SWEEP:
+                    return this;
+                default:
+                    return new LogItem(kind, ref, liveName, liveUrl,
+                            value <= 0 && kind != Kind.LIVE ? 0 : clampLength(value));
+            }
         }
 
         public boolean isLive() {
@@ -106,26 +153,40 @@ public final class RadioStation {
                 case LIVE:
                     tag.setString("Name", liveName);
                     tag.setString("Url", liveUrl);
-                    tag.setInteger("Min", minutes);
                     break;
                 case BREAK:
                     tag.setInteger("Break", ref);
                     break;
                 case SWEEP:
                     tag.setBoolean("Sweep", true);
+                    tag.setInteger("Id", ref);
+                    break;
+                case MUSIC:
+                    tag.setBoolean("Music", true);
                     break;
                 default:
                     tag.setInteger("T", ref);
                     break;
             }
+            if (seconds != 0) {
+                tag.setInteger("Sec", seconds);
+            }
             return tag;
         }
 
         static LogItem read(NBTTagCompound tag) {
-            return tag.hasKey("Url") ? live(tag.getString("Name"), tag.getString("Url"), tag.getInteger("Min"))
-                    : tag.hasKey("Break") ? adBreak(tag.getInteger("Break"))
-                    : tag.getBoolean("Sweep") ? sweep()
-                    : audio(tag.getInteger("T"));
+            int seconds = tag.getInteger("Sec");
+            if (tag.hasKey("Url")) {
+                // "Min" is from before a stream could be set to the second.
+                return live(tag.getString("Name"), tag.getString("Url"), tag.hasKey("Min") ? tag.getInteger("Min") * 60 : seconds);
+            }
+            if (tag.getBoolean("Sweep")) {
+                return sweep(tag.hasKey("Id") ? tag.getInteger("Id") : -1);
+            }
+            if (tag.getBoolean("Music")) {
+                return music(seconds);
+            }
+            return (tag.hasKey("Break") ? adBreak(tag.getInteger("Break")) : audio(tag.getInteger("T"))).withSeconds(seconds);
         }
     }
 
@@ -157,6 +218,7 @@ public final class RadioStation {
         }
     }
 
+    private final Random random = new Random();
     private UUID id;
     /** Where the station's workstation stands. */
     private BlockPos home;
@@ -173,6 +235,8 @@ public final class RadioStation {
     /** When a live item from the log ends, or -1 for a live take that runs until stopped. */
     private long airEnd = -1L;
     private long airStart = 0L;
+    /** When what is on air has to end, if that is before its own end, or -1. */
+    private long airLimit = -1L;
     private long fadeTick = -1L;
     private boolean auto = true;
     private boolean stopAfter = false;
@@ -198,11 +262,25 @@ public final class RadioStation {
     /** The track or cart on air, or -1. */
     private int airRef = -1;
     private boolean airId = false;
+    /** The Legal ID on air was the next in turn, so the turn passes when it ends. */
+    private boolean airIdTurn = false;
+    /** What is on air was picked by a music row. */
+    private boolean airMusic = false;
     /** The break on air (or interrupted by a Legal ID), or 0; the item it plays next; its log row or -1. */
     private int airBreak = 0;
     private int breakNext = 0;
     private int breakRow = -1;
-    /** Breaks whose minute has come, waiting for the song to end. */
+    /** When the break on air has to end, or -1. */
+    private long breakEnd = -1L;
+    /** The real time a music row under way plays until, or -1 when none is; that as a tick; its log row or -1. */
+    private long musicUntil = -1L;
+    private long musicEnd = -1L;
+    private int musicRow = -1;
+    /** The song it plays after this one, chosen early so that clients can fetch it, or -1. */
+    private int musicNext = -1;
+    /** Songs the music rows have played since they last went through the whole library. */
+    private final List<Integer> musicPlayed = new ArrayList<>();
+    /** Breaks whose time has come, waiting for the song to end. */
     private final List<Integer> pendingBreaks = new ArrayList<>();
     /** The hour has struck during a break: the Legal ID goes after the ad on air. */
     private boolean sweepPending = false;
@@ -214,11 +292,29 @@ public final class RadioStation {
     @Nullable
     private StationProgram tail;
     private long tailCut = -1L;
-    private long lastMinute = -1L;
+    /** The server's real clock, in its own time zone, and the tick it was read at. */
+    private long clockMs = -1L;
+    private long clockTick = 0L;
     private long lastIdTick = -1L;
+
+    /** The studio's two microphones: the main one, and the guest's. */
+    public static final int MAIN_MIC = 0;
+    public static final int GUEST_MIC = 1;
+    public static final int MICS = 2;
+    /** Who has each microphone open, or null; their name; when it was last heard from. */
+    private final UUID[] micPlayer = new UUID[MICS];
+    private final String[] micName = {"", ""};
+    private final long[] micHeard = new long[MICS];
+    /** Whether the guest's microphone may be used, by anyone at the desk. */
+    private boolean guestMode;
+    /** The station's logo, a small PNG, or empty. */
+    private byte[] logo = new byte[0];
+    private TemperatureUnit temperatureUnit = TemperatureUnit.FAHRENHEIT;
 
     @Nullable
     private StationProgram program;
+
+    public enum TemperatureUnit { FAHRENHEIT, CELSIUS, HIDDEN }
 
     public RadioStation(UUID id, BlockPos home) {
         this.id = id;
@@ -247,6 +343,7 @@ public final class RadioStation {
         RadioStation copy = read(write());
         copy.id = newId;
         copy.home = newHome;
+        copy.closeMics();
         copy.program = null;
         return copy;
     }
@@ -258,7 +355,13 @@ public final class RadioStation {
      * own time zone, which AutoSweep and timed breaks go by. True if the station changed.
      */
     public boolean update(long now, long localMs) {
-        boolean changed = checkClock(now, localMs);
+        boolean changed = checkClock(now, localMs) | trackMusic();
+        for (int mic = 0; mic < MICS; mic++) {
+            if (micPlayer[mic] != null && now - micHeard[mic] > MIC_TIMEOUT_TICKS) {
+                closeMic(mic);
+                changed = true;
+            }
+        }
         if (fadeTick >= 0 && now >= fadeTick + StationProgram.FADE_TICKS) {
             long at = fadeTick + StationProgram.FADE_TICKS;
             if (!idAfterFade || !beginId(at, true, -1)) {
@@ -283,39 +386,53 @@ public final class RadioStation {
     }
 
     /**
-     * Once each minute of the real clock: AutoSweep on the hour, and breaks set for this minute.
-     * Minutes that passed unseen (the server was stopped, or a single-player game paused) are not
-     * made up for: a Legal ID at twenty past would be worse than none.
+     * What the real clock brings since the last tick: AutoSweep, timed so the Legal ID ends on the
+     * hour, and breaks set for this moment. Time that passed unseen (the server was stopped, or a
+     * single-player game paused) is not made up for: a Legal ID at twenty past would be worse than none.
      */
     private boolean checkClock(long now, long localMs) {
-        long minute = Math.floorDiv(localMs, 60_000L);
-        if (minute == lastMinute) {
+        long last = clockMs;
+        clockMs = localMs;
+        clockTick = now;
+        if (last < 0 || localMs <= last || localMs - last > MAX_CLOCK_GAP_MS || !auto || !isOnAirNow() || fadeTick >= 0) {
             return false;
         }
-        boolean first = lastMinute < 0;
-        lastMinute = minute;
-        if (first || !auto || !isOnAirNow() || fadeTick >= 0) {
-            return false;
-        }
-        int minuteOfHour = (int) Math.floorMod(minute, 60L);
         boolean changed = false;
         for (AdBreak b : breaks) {
             // A stream taken live has no end for a break to wait for.
             boolean endless = !airLiveUrl.isEmpty() && airEnd < 0;
-            if (b.airsAt(minuteOfHour) && b.id != airBreak && !pendingBreaks.contains(b.id) && !endless) {
+            if (b.airsBetween(last, localMs) && b.id != airBreak && !pendingBreaks.contains(b.id) && !endless) {
                 pendingBreaks.add(b.id);
                 changed = true;
             }
         }
-        if (minuteOfHour == 0 && sweep && !isIdRecent(now)) {
-            changed |= startSweep(now);
+        if (sweep && !isIdRecent(now)) {
+            // Where the hour less the ID's length lies between the last tick and this one.
+            long lead = sweepLeadMs();
+            if (Math.floorDiv(localMs + lead, HOUR_MS) != Math.floorDiv(last + lead, HOUR_MS)) {
+                changed |= startSweep(now);
+            }
         }
         return changed;
     }
 
+    /** How long before the hour AutoSweep starts, for the Legal ID to end on it. */
+    private long sweepLeadMs() {
+        return idLeadMs(sweepRef()) + (sweepFade && airBreak == 0 ? StationProgram.FADE_TICKS * 50L : 0L);
+    }
+
+    private long idLeadMs(int ref) {
+        return ref == -1 ? 0L : Math.min(MAX_LEAD_MS, toTicks(audioMs(ref)) * 50L);
+    }
+
+    /** The real time at a tick near now. */
+    private long localAt(long tick) {
+        return clockMs + (tick - clockTick) * 50L;
+    }
+
     /** The AutoSweep event: gets the next Legal ID on air over whatever is playing. */
     private boolean startSweep(long now) {
-        if (nextIdSlot() < 0) {
+        if (sweepRef() == -1) {
             return false;
         }
         if (airBreak != 0) {
@@ -332,50 +449,69 @@ public final class RadioStation {
     }
 
     /**
-     * Puts the next Legal ID on air. {@code interrupts}: over what is playing, which is then heard
+     * Puts a Legal ID on air. {@code interrupts}: over what is playing, which is then heard
      * under the ID until the cut (or has just been faded out). {@code row} is the log's AutoSweep
      * row it came from, or -1 for the clock's sweep, which moves the log on to its next AutoSweep
-     * row if it has one. A live stream comes back after the ID instead, and the log stays put.
+     * row if it has one. The row says which ID it is, or leaves it to whose turn it is. A live
+     * stream comes back after the ID instead, and the log stays put.
      */
     private boolean beginId(long at, boolean interrupts, int row) {
-        int slot = nextIdSlot();
-        if (slot < 0) {
+        boolean liveOn = interrupts && isLiveUnfinished(at);
+        int target = row >= 0 || liveOn ? row : nextSweepRow();
+        int ref = idOf(target);
+        if (ref == -1) {
             return false;
         }
+        boolean turn = target < 0 || log.get(target).ref != ref;
         StationProgram under = null;
         long cut = at;
-        boolean liveOn = interrupts && !airLiveUrl.isEmpty() && (airEnd < 0 || airEnd > at);
         if (interrupts && isOnAirNow() && (liveOn || !idAfterFade)) {
-            under = buildProgram(null, -1L, -1L);
+            under = buildProgram(null, -1L, -1L, false);
         }
         if (liveOn) {
             resume = new Resume(airLiveName, airLiveUrl, airStart, airEnd, onAirLogIndex);
         } else if (row < 0) {
-            row = nextSweepRow();
-            if (row >= 0) {
-                cue = (row + 1) % log.size();
+            endMusic();
+            if (target >= 0) {
+                cue = (target + 1) % log.size();
             }
         }
         boolean faded = idAfterFade;
-        int ref = ids.get(slot);
-        nextId = (slot + 1) % ids.size();
         stopAir();
         idAfterFade = false;
-        if (!playAudio(ref, at)) {
-            return false;
-        }
+        playAudio(ref, at);
         if (!faded) {
             cut = at + Math.min(CUT_TICKS, (currentEnd() - at) / 2L);
         }
         airId = true;
+        airIdTurn = turn;
         lastIdTick = at;
-        onAirLogIndex = liveOn ? resume.logIndex : row;
+        onAirLogIndex = liveOn ? resume.logIndex : target;
         tail = under;
         tailCut = cut;
         return true;
     }
 
-    /** The Legal ID to air next: the first from {@link #nextId} on that can play, or -1. */
+    private boolean isLiveUnfinished(long at) {
+        return !airLiveUrl.isEmpty() && (airEnd < 0 || airEnd > at);
+    }
+
+    /** The Legal ID an AutoSweep row airs, or for row -1 the next in turn; -1 when none can play. */
+    private int idOf(int row) {
+        int own = row < 0 ? -1 : log.get(row).ref;
+        if (own != -1 && ids.contains(own) && isPlayable(own)) {
+            return own;
+        }
+        int slot = nextIdSlot();
+        return slot < 0 ? -1 : ids.get(slot);
+    }
+
+    /** The Legal ID a sweep would air now, or -1. */
+    private int sweepRef() {
+        return idOf(isLiveUnfinished(clockTick) ? -1 : nextSweepRow());
+    }
+
+    /** The Legal ID whose turn it is: the first from {@link #nextId} on that can play, or -1. */
     private int nextIdSlot() {
         for (int i = 0; i < ids.size(); i++) {
             int slot = (Math.max(0, nextId) + i) % ids.size();
@@ -386,10 +522,22 @@ public final class RadioStation {
         return -1;
     }
 
+    /** The turn passes once an ID has been heard to its end, so one that was stopped comes again. */
+    private void passTurn() {
+        int slot = ids.indexOf(airRef);
+        if (slot >= 0) {
+            nextId = (slot + 1) % ids.size();
+        }
+    }
+
     /** The first AutoSweep row at or after the cue, going round the end of the log; -1 if none. */
     private int nextSweepRow() {
+        return nextSweepRow(Math.max(0, cue));
+    }
+
+    private int nextSweepRow(int from) {
         for (int i = 0; i < log.size(); i++) {
-            int index = (Math.max(0, cue) + i) % log.size();
+            int index = (from + i) % log.size();
             if (log.get(index).kind == LogItem.Kind.SWEEP) {
                 return index;
             }
@@ -414,6 +562,12 @@ public final class RadioStation {
         if (!airLiveUrl.isEmpty()) {
             return airEnd;
         }
+        long end = ownEnd();
+        return airLimit < 0 ? end : Math.min(end, Math.max(airStart, airLimit));
+    }
+
+    /** When a track or clip ends if nothing cuts it short. */
+    private long ownEnd() {
         if (airClip != null) {
             return airStart + airClip.durationTicks();
         }
@@ -421,8 +575,21 @@ public final class RadioStation {
         return airStart + (track == null ? 0L : track.durationTicks());
     }
 
-    /** What follows, in order of rank: the Legal ID, the rest of a break, a stream, a timed break, the log. */
+    /** When an item that ends before its own end starts fading out, or -1. */
+    private long lengthFade() {
+        boolean shortened = airLiveUrl.isEmpty() ? isOnAirNow() && currentEnd() < ownEnd() : airEnd >= 0;
+        return shortened ? Math.max(airStart, currentEnd() - StationProgram.FADE_TICKS) : -1L;
+    }
+
+    /**
+     * What follows, in order of rank: the Legal ID, the rest of a break, a stream, a timed break,
+     * a music row's next song, the log.
+     */
     private void onItemEnded(long end) {
+        boolean wasId = airId;
+        if (wasId && airIdTurn) {
+            passTurn();
+        }
         if (idAfterFade) {
             // It ended by itself while it was being faded for the ID.
             if (beginId(end, false, -1)) {
@@ -454,45 +621,173 @@ public final class RadioStation {
                 return;
             }
         }
-        if (stopAfter) {
-            stopAfter = false;
-            halt();
-            return;
-        }
-        if (!auto) {
+        // A Legal ID is no reason to stop: the programme it came before, or cut into, goes on.
+        if (!wasId && (stopAfter || !auto && musicUntil < 0)) {
             halt();
             return;
         }
         while (!pendingBreaks.isEmpty()) {
-            if (startBreak(pendingBreaks.remove(0), end, -1)) {
+            if (startBreak(pendingBreaks.remove(0), end, -1, 0)) {
                 return;
             }
+        }
+        if (continueMusic(end)) {
+            return;
         }
         playCue(end);
     }
 
-    private boolean startBreak(int id, long at, int row) {
+    /** {@code seconds}: the length it is held to, or 0. */
+    private boolean startBreak(int id, long at, int row, int seconds) {
         airBreak = id;
         breakNext = 0;
         breakRow = row;
+        breakEnd = seconds > 0 ? at + seconds * 20L : -1L;
         return continueBreak(at);
     }
 
     /** The break's next item that can play; false, with the break over, when there is none. */
     private boolean continueBreak(long at) {
         AdBreak b = getBreak(airBreak);
-        while (b != null && breakNext < b.items.size()) {
+        while (b != null && breakNext < b.items.size() && (breakEnd < 0 || at < breakEnd)) {
             int ref = b.items.get(breakNext++);
             if (isPlayable(ref)) {
                 stopAir();
                 playAudio(ref, at);
+                airLimit = breakEnd;
                 onAirLogIndex = breakRow;
                 return true;
             }
         }
+        endBreak();
+        return false;
+    }
+
+    private void endBreak() {
         airBreak = 0;
         breakRow = -1;
-        return false;
+        breakEnd = -1L;
+    }
+
+    // --- Music until a set time ---
+
+    /**
+     * The real time a music row reached at {@code from} plays until, or -1 when that has already
+     * passed this hour. {@code wrap}: then take the next hour's instead.
+     */
+    private long musicTarget(int row, long from, boolean wrap) {
+        LogItem item = log.get(row);
+        // A few seconds before the hour is as good as the hour: an ID that ran a little early.
+        long hour = Math.floorDiv(from + 5000L, HOUR_MS) * HOUR_MS;
+        if (item.seconds != LogItem.UNTIL_ID) {
+            long target = hour + item.seconds * 1000L;
+            return target > from + 5000L ? target : wrap ? target + HOUR_MS : -1L;
+        }
+        long target = hour + HOUR_MS - idLeadMs(idOf(nextSweepRow(row + 1)));
+        long tick = clockTick + (target - clockMs) / 50L;
+        // The ID is due now, or has just been heard: the one after it, then.
+        return target < from + 5000L || isIdRecent(tick) ? target + HOUR_MS : target;
+    }
+
+    private boolean startMusic(int row, long at, boolean wrap) {
+        long until = musicTarget(row, localAt(at), wrap);
+        if (until < 0) {
+            return false;
+        }
+        musicUntil = until;
+        musicEnd = clockTick + (until - clockMs) / 50L;
+        musicRow = row;
+        musicNext = -1;
+        return continueMusic(at);
+    }
+
+    /** The music row's next song; false, with the row over, when its time has come. */
+    private boolean continueMusic(long at) {
+        long left = musicEnd - at;
+        int track = musicUntil < 0 || left < MIN_MUSIC_TICKS ? -1 : isPlayable(musicNext) ? musicNext : pickMusic(left, airTrack);
+        if (track < 0) {
+            endMusic();
+            return false;
+        }
+        stopAir();
+        playAudio(track, at);
+        airMusic = true;
+        airLimit = musicEnd;
+        onAirLogIndex = musicRow;
+        musicPlayed.add(track);
+        long after = musicEnd - ownEnd();
+        musicNext = after < MIN_MUSIC_TICKS ? -1 : pickMusic(after, track);
+        return true;
+    }
+
+    private void endMusic() {
+        musicUntil = -1L;
+        musicEnd = -1L;
+        musicRow = -1;
+        musicNext = -1;
+    }
+
+    /**
+     * A song for the next {@code left} ticks, at random among those not heard since the library was
+     * last gone through. One that would end just before the time leaves a gap nothing fits in, so
+     * near the end it takes one that runs a little over, to be faded.
+     */
+    private int pickMusic(long left, int previous) {
+        List<RadioCatalog.Track> fresh = freshMusic(previous);
+        if (fresh.isEmpty()) {
+            musicPlayed.clear();
+            fresh = freshMusic(previous);
+        }
+        if (fresh.isEmpty()) {
+            return -1;
+        }
+        List<RadioCatalog.Track> close = new ArrayList<>();
+        List<RadioCatalog.Track> roomy = new ArrayList<>();
+        List<RadioCatalog.Track> over = new ArrayList<>();
+        for (RadioCatalog.Track t : fresh) {
+            long d = t.durationTicks();
+            if (d >= left) {
+                over.add(t);
+                if (d < left + 900L) {
+                    close.add(t);
+                }
+            } else if (left - d >= 2400L) {
+                roomy.add(t);
+            }
+        }
+        List<RadioCatalog.Track> from = !close.isEmpty() ? close : !roomy.isEmpty() ? roomy : !over.isEmpty() ? over : fresh;
+        return from.get(random.nextInt(from.size())).index;
+    }
+
+    private List<RadioCatalog.Track> freshMusic(int previous) {
+        List<RadioCatalog.Track> fresh = new ArrayList<>();
+        for (RadioCatalog.Track t : RadioCatalog.get().getTracks()) {
+            if (!t.spot && t.index != previous && !musicPlayed.contains(t.index)) {
+                fresh.add(t);
+            }
+        }
+        return fresh;
+    }
+
+    /**
+     * Keeps a music row's end on the real clock: at less than twenty ticks a second, an hour of
+     * ticks is longer than an hour. Small differences are left alone, more closely near the end.
+     */
+    private boolean trackMusic() {
+        if (musicUntil < 0) {
+            return false;
+        }
+        long end = clockTick + Math.max(0L, musicUntil - clockMs) / 50L;
+        if (Math.abs(end - musicEnd) <= (end - clockTick < 400L ? 4L : 20L)) {
+            return false;
+        }
+        musicEnd = end;
+        if (!airMusic) {
+            return false;
+        }
+        long before = currentEnd();
+        airLimit = end;
+        return currentEnd() != before;
     }
 
     private boolean playAudio(int ref, long at) {
@@ -519,15 +814,18 @@ public final class RadioStation {
         airEnd = -1L;
         onAirLogIndex = -1;
         fadeTick = -1L;
+        airLimit = -1L;
         airId = false;
+        airIdTurn = false;
+        airMusic = false;
         tail = null;
         tailCut = -1L;
     }
 
     /** Forgets everything that was to follow what is on air, for an operator taking over. */
     private void dropFollowUps() {
-        airBreak = 0;
-        breakRow = -1;
+        endBreak();
+        endMusic();
         sweepPending = false;
         idAfterFade = false;
         resume = null;
@@ -538,15 +836,18 @@ public final class RadioStation {
         stopAir();
         dropFollowUps();
         pendingBreaks.clear();
+        // Asked of the item that has now ended, however it ended.
+        stopAfter = false;
     }
 
     /**
      * Puts the cued log item on air, starting at the given tick, and cues the one after it. Rows
-     * that cannot play (an empty break, an AutoSweep with no Legal ID) are passed over; if none can,
-     * the station goes off air.
+     * that cannot play (an empty break, an AutoSweep with no Legal ID, music until a time already
+     * past) are passed over; if none can, the station goes off air.
      */
     private void playCue(long at) {
-        for (int tries = log.size(); tries > 0; tries--) {
+        // Twice round: with nothing else to play, a music row plays on to its time in the next hour.
+        for (int tries = 2 * log.size(); tries > 0; tries--) {
             if (cue < 0 || cue >= log.size()) {
                 cue = 0;
             }
@@ -560,17 +861,21 @@ public final class RadioStation {
                     airLiveName = item.liveName;
                     airLiveUrl = item.liveUrl;
                     airStart = at;
-                    airEnd = at + item.minutes * 1200L;
+                    airEnd = at + item.seconds * 20L;
                     ok = true;
                     break;
                 case BREAK:
-                    ok = startBreak(item.ref, at, row);
+                    ok = startBreak(item.ref, at, row, item.seconds);
                     break;
                 case SWEEP:
                     ok = beginId(at, false, row);
                     break;
+                case MUSIC:
+                    ok = startMusic(row, at, tries <= log.size());
+                    break;
                 default:
                     ok = playAudio(item.ref, at);
+                    airLimit = ok && item.seconds > 0 ? at + item.seconds * 20L : -1L;
                     break;
             }
             if (ok) {
@@ -592,6 +897,7 @@ public final class RadioStation {
 
     public void go(long now) {
         dropFollowUps();
+        stopAfter = false;
         playCue(now);
         changed();
     }
@@ -620,7 +926,14 @@ public final class RadioStation {
         if (slot < 0 || slot >= HOT_BUTTONS || !isPlayable(hot[slot])) {
             return;
         }
+        // A music row carries on after the button; anything else gives way to the log.
+        long until = musicUntil;
+        long end = musicEnd;
+        int row = musicRow;
         dropFollowUps();
+        musicUntil = until;
+        musicEnd = end;
+        musicRow = row;
         stopAir();
         playAudio(hot[slot], now);
         changed();
@@ -657,8 +970,13 @@ public final class RadioStation {
         }
     }
 
-    public void addLiveToLog(LiveSource source, int minutes, int after) {
-        addItem(LogItem.live(source.name, source.url, minutes), after);
+    public void addLiveToLog(LiveSource source, int seconds, int after) {
+        addItem(LogItem.live(source.name, source.url, seconds), after);
+    }
+
+    /** Adds a music row that plays until the Legal ID is due. */
+    public void addMusicToLog(int after) {
+        addItem(LogItem.music(LogItem.UNTIL_ID), after);
     }
 
     public void addBreakToLog(int id, int after) {
@@ -667,8 +985,43 @@ public final class RadioStation {
         }
     }
 
-    public void addSweepToLog(int after) {
-        addItem(LogItem.sweep(), after);
+    /** {@code ref}: the Legal ID the row is for, or -1 to take whichever is next in turn. */
+    public void addSweepToLog(int ref, int after) {
+        addItem(LogItem.sweep(ids.contains(ref) ? ref : -1), after);
+    }
+
+    /** Sets which Legal ID an AutoSweep row airs, or -1 for the next in turn. */
+    public void setRowId(int index, int ref) {
+        if (index >= 0 && index < log.size() && log.get(index).kind == LogItem.Kind.SWEEP && (ref == -1 || ids.contains(ref))) {
+            log.set(index, LogItem.sweep(ref));
+            changed();
+        }
+    }
+
+    /** Sets a row's {@link LogItem#seconds}. The row on air takes it on at once. */
+    public void setRowSeconds(int index, int seconds) {
+        if (index < 0 || index >= log.size()) {
+            return;
+        }
+        LogItem item = log.get(index).withSeconds(seconds);
+        log.set(index, item);
+        // No sooner than it can fade.
+        long soonest = clockTick + StationProgram.FADE_TICKS;
+        boolean playing = isOnAirNow() && onAirLogIndex == index && !airId && fadeTick < 0;
+        long end = item.seconds > 0 ? Math.max(soonest, airStart + item.seconds * 20L) : -1L;
+        if (index == musicRow && musicUntil >= 0) {
+            musicUntil = musicTarget(index, clockMs, true);
+            musicEnd = clockTick + (musicUntil - clockMs) / 50L;
+            musicNext = -1;
+            if (airMusic) {
+                airLimit = musicEnd;
+            }
+        } else if (playing && item.kind == LogItem.Kind.LIVE) {
+            airEnd = end;
+        } else if (playing && item.kind == LogItem.Kind.AUDIO) {
+            airLimit = end;
+        }
+        changed();
     }
 
     private void addItem(LogItem item, int after) {
@@ -698,6 +1051,9 @@ public final class RadioStation {
         if (breakRow >= from) {
             breakRow += by;
         }
+        if (musicRow >= from) {
+            musicRow += by;
+        }
         if (resume != null && resume.logIndex >= from) {
             resume.logIndex += by;
         }
@@ -713,6 +1069,10 @@ public final class RadioStation {
         }
         if (breakRow == index) {
             breakRow = -1;
+        }
+        if (musicRow == index) {
+            // The row is gone, so what follows its song is the log.
+            endMusic();
         }
         if (resume != null && resume.logIndex == index) {
             resume.logIndex = -1;
@@ -738,6 +1098,7 @@ public final class RadioStation {
         cue = swapIndex(cue, index, other);
         onAirLogIndex = swapIndex(onAirLogIndex, index, other);
         breakRow = swapIndex(breakRow, index, other);
+        musicRow = swapIndex(musicRow, index, other);
         if (resume != null) {
             resume.logIndex = swapIndex(resume.logIndex, index, other);
         }
@@ -765,6 +1126,7 @@ public final class RadioStation {
     private void forgetRows() {
         onAirLogIndex = -1;
         breakRow = -1;
+        endMusic();
         if (resume != null) {
             resume.logIndex = -1;
         }
@@ -868,11 +1230,11 @@ public final class RadioStation {
         changed();
     }
 
-    public void editBreak(int id, String name, String minutes) {
+    public void editBreak(int id, String name, String times) {
         AdBreak b = getBreak(id);
         if (b != null) {
             b.setName(name);
-            b.setMinutes(minutes);
+            b.setTimes(times);
             changed();
         }
     }
@@ -977,7 +1339,12 @@ public final class RadioStation {
     }
 
     private void removeIdSlot(int slot) {
-        ids.remove(slot);
+        int ref = ids.remove(slot);
+        for (int i = 0; i < log.size(); i++) {
+            if (log.get(i).kind == LogItem.Kind.SWEEP && log.get(i).ref == ref) {
+                log.set(i, LogItem.sweep(-1));
+            }
+        }
         if (nextId > slot) {
             nextId--;
         }
@@ -1031,6 +1398,104 @@ public final class RadioStation {
         this.home = home;
     }
 
+    // --- Microphone, logo, temperature ---
+
+    /** Opens a microphone for a player. False when someone else has it. */
+    public boolean openMic(int mic, UUID player, String name, long now) {
+        if (micPlayer[mic] != null && !micPlayer[mic].equals(player) || mic == GUEST_MIC && !guestMode) {
+            return false;
+        }
+        int other = micOf(player);
+        if (other >= 0 && other != mic) {
+            closeMic(other);
+        }
+        micPlayer[mic] = player;
+        micName[mic] = name;
+        micHeard[mic] = now;
+        changed();
+        return true;
+    }
+
+    public void closeMic(int mic) {
+        micPlayer[mic] = null;
+        micName[mic] = "";
+        changed();
+    }
+
+    public void closeMics() {
+        for (int mic = 0; mic < MICS; mic++) {
+            closeMic(mic);
+        }
+    }
+
+    /** Voice has come in from a microphone. */
+    void micHeard(int mic, long now) {
+        micHeard[mic] = now;
+    }
+
+    public boolean isMicOpen() {
+        return micPlayer[MAIN_MIC] != null || micPlayer[GUEST_MIC] != null;
+    }
+
+    /** The microphone a player has open, or -1. */
+    public int micOf(UUID player) {
+        for (int mic = 0; mic < MICS; mic++) {
+            if (player.equals(micPlayer[mic])) {
+                return mic;
+            }
+        }
+        return -1;
+    }
+
+    @Nullable
+    public UUID getMicPlayer(int mic) {
+        return micPlayer[mic];
+    }
+
+    public String getMicName(int mic) {
+        return micName[mic];
+    }
+
+    /** Everyone who is talking, for a display; "" when nobody is. */
+    public String micNames() {
+        String main = micName[MAIN_MIC];
+        String guest = micName[GUEST_MIC];
+        return main.isEmpty() ? guest : guest.isEmpty() ? main : main + " & " + guest;
+    }
+
+    public boolean isGuestMode() {
+        return guestMode;
+    }
+
+    /** The guest's microphone itself is closed by {@link VoiceRelay}, which tells the guest. */
+    public void toggleGuestMode() {
+        guestMode = !guestMode;
+        changed();
+    }
+
+    /** Sets the logo; anything {@link StationLogo} does not accept is ignored. Empty takes it away. */
+    public void setLogo(byte[] png) {
+        if (png.length == 0 || StationLogo.isAcceptable(png)) {
+            logo = png.clone();
+            changed();
+        }
+    }
+
+    /** The logo as a PNG, or empty. Not a copy: do not write to it. */
+    public byte[] getLogo() {
+        return logo;
+    }
+
+    public TemperatureUnit getTemperatureUnit() {
+        return temperatureUnit;
+    }
+
+    public void nextTemperatureUnit() {
+        TemperatureUnit[] all = TemperatureUnit.values();
+        temperatureUnit = all[(temperatureUnit.ordinal() + 1) % all.length];
+        changed();
+    }
+
     // --- Reading ---
 
     public UUID getId() {
@@ -1044,25 +1509,43 @@ public final class RadioStation {
     /** What this station has on air now; the same object until something changes. */
     public StationProgram getProgram() {
         if (program == null) {
-            program = buildProgram(tail, tailCut, fadeTick);
+            program = buildProgram(tail, tailCut, fadeTick >= 0 ? fadeTick : lengthFade(), true);
         }
         return program;
     }
 
-    private StationProgram buildProgram(@Nullable StationProgram under, long cut, long fade) {
+    private StationProgram buildProgram(@Nullable StationProgram under, long cut, long fade, boolean ahead) {
         return new StationProgram(id, callSign, frequency, airTrack, airStart, fade, airLiveName, airLiveUrl, airClip,
-                under, cut, standby());
+                under, cut, ahead ? standby() : null, ahead ? clipOf(upNextRef()) : null, micNames());
     }
 
     /** The next Legal ID, for clients to have ready: a voice takes seconds to start up. */
     @Nullable
     private Clip standby() {
-        int slot = sweep || nextSweepRow() >= 0 ? nextIdSlot() : -1;
-        if (slot < 0) {
-            return null;
+        return sweep || nextSweepRow() >= 0 ? clipOf(sweepRef()) : null;
+    }
+
+    /** What plays after this, as far as it is known, so a song is not silent while it downloads; or -1. */
+    private int upNextRef() {
+        AdBreak b = getBreak(airBreak);
+        if (b != null && breakNext < b.items.size()) {
+            return b.items.get(breakNext);
         }
-        Cart cart = cart(ids.get(slot));
-        return cart == null ? Clip.track(ids.get(slot)) : cart.toClip(callSign, frequency);
+        if (musicUntil >= 0) {
+            return musicNext;
+        }
+        LogItem next = getCuedItem();
+        if (next != null && next.kind == LogItem.Kind.BREAK) {
+            b = getBreak(next.ref);
+            return b == null || b.items.isEmpty() ? -1 : b.items.get(0);
+        }
+        return next != null && next.kind == LogItem.Kind.AUDIO ? next.ref : -1;
+    }
+
+    @Nullable
+    private Clip clipOf(int ref) {
+        Cart cart = cart(ref);
+        return cart != null ? cart.toClip(callSign, frequency) : ref >= 0 ? Clip.track(ref) : null;
     }
 
     @Nullable
@@ -1100,7 +1583,7 @@ public final class RadioStation {
         return Collections.unmodifiableList(ids);
     }
 
-    /** Whose turn it is, passing over those that cannot play; -1 for none. */
+    /** Whose turn it is, as a place in {@link #getIds}, passing over those that cannot play; -1 for none. */
     public int getNextId() {
         return nextIdSlot();
     }
@@ -1146,27 +1629,102 @@ public final class RadioStation {
                 return b == null ? "?" : b.getName() + " (" + b.items.size() + ")";
             }
             case SWEEP:
-                return "AutoSweep: Legal ID";
+                return "AutoSweep: " + (item.ref == -1 ? "next Legal ID" : audioTitle(item.ref));
+            case MUSIC:
+                return "Music until " + (item.seconds == LogItem.UNTIL_ID ? "the Legal ID" : HourTime.formatPast(item.seconds));
             default:
                 return audioTitle(item.ref);
         }
     }
 
-    /** How long a log row plays, in ticks. */
+    /** How long a log row plays, in ticks. A music row's depends on when it starts: see {@link #schedule}. */
     public long itemTicks(LogItem item) {
         switch (item.kind) {
             case LIVE:
-                return item.minutes * 1200L;
-            case BREAK: {
-                AdBreak b = getBreak(item.ref);
-                return b == null ? 0L : breakTicks(b, 0);
+                return item.seconds * 20L;
+            case SWEEP: {
+                int ref = item.ref != -1 && ids.contains(item.ref) && isPlayable(item.ref) ? item.ref : idOf(-1);
+                return ref == -1 ? 0L : toTicks(audioMs(ref));
             }
-            case SWEEP:
-                int slot = nextIdSlot();
-                return slot < 0 ? 0L : toTicks(audioMs(ids.get(slot)));
-            default:
-                return toTicks(audioMs(item.ref));
+            case MUSIC:
+                return 0L;
+            default: {
+                AdBreak b = item.kind == LogItem.Kind.BREAK ? getBreak(item.ref) : null;
+                long own = item.kind == LogItem.Kind.AUDIO ? toTicks(audioMs(item.ref)) : b == null ? 0L : breakTicks(b, 0);
+                return item.seconds > 0 ? Math.min(own, item.seconds * 20L) : own;
+            }
         }
+    }
+
+    /** When each log row is to start and how long it plays, as things stand. */
+    public static final class Schedule {
+        /** World ticks; -1 for a row that is on air, or whose start cannot be known. */
+        public final long[] starts;
+        public final long[] ticks;
+        /**
+         * How far past the hour the next AutoSweep row's ID ends, in milliseconds: above 0 the hour
+         * is too long, below it too short. {@link #UNKNOWN} with no such row to come.
+         */
+        public long overMs = UNKNOWN;
+        public static final long UNKNOWN = Long.MIN_VALUE;
+
+        Schedule(int rows) {
+            starts = new long[rows];
+            ticks = new long[rows];
+            Arrays.fill(starts, -1L);
+        }
+    }
+
+    public Schedule schedule(long now) {
+        Schedule out = new Schedule(log.size());
+        for (int i = 0; i < log.size(); i++) {
+            out.ticks[i] = itemTicks(log.get(i));
+        }
+        long at = isOnAirNow() ? getLogResumeTick() : now;
+        if (at < 0) {
+            return out;
+        }
+        // With an ID on air the hour is as good as over: what follows it belongs to the next.
+        long hourEnd = (Math.floorDiv(airId ? localAt(at) + 5000L : localAt(now), HOUR_MS) + 1L) * HOUR_MS;
+        for (int i = 0; i < log.size(); i++) {
+            int row = (Math.max(0, cue) + i) % log.size();
+            LogItem item = log.get(row);
+            if (item.kind == LogItem.Kind.MUSIC) {
+                long until = musicTarget(row, localAt(at), false);
+                out.ticks[row] = until < 0 ? 0L : Math.max(0L, (until - localAt(at)) / 50L);
+            }
+            if (row == onAirLogIndex) {
+                continue;
+            }
+            out.starts[row] = at;
+            at += out.ticks[row];
+            if (item.kind == LogItem.Kind.SWEEP && out.overMs == Schedule.UNKNOWN) {
+                out.overMs = localAt(at) - hourEnd;
+            }
+        }
+        return out;
+    }
+
+    /** The real time at a world tick, by the server's clock in its own time zone, in milliseconds. */
+    public long localTime(long tick) {
+        return localAt(tick);
+    }
+
+    /** Client: sets the clock from its own, corrected by what the server's read when it was sent. */
+    public void setClock(long tick, long localMs) {
+        clockTick = tick;
+        clockMs = localMs;
+    }
+
+    public long getClockMs() {
+        return clockMs;
+    }
+
+    /** How long until the next sweep starts, in milliseconds. */
+    public long untilSweepMs(long now) {
+        long lead = sweepLeadMs();
+        long local = localAt(now) + lead;
+        return HOUR_MS - Math.floorMod(local, HOUR_MS);
     }
 
     private long breakTicks(AdBreak b, int from) {
@@ -1181,11 +1739,18 @@ public final class RadioStation {
         return (ms + 49L) / 50L;
     }
 
-    /** When the log moves on from what is on air: the end of the whole break during one. -1 as {@link #getAirEnd}. */
+    /** When the log moves on from what is on air: the end of the whole break or music row during one. -1 as {@link #getAirEnd}. */
     public long getLogResumeTick() {
         long end = getAirEnd();
         AdBreak b = getBreak(airBreak);
-        return end < 0 || b == null ? end : end + breakTicks(b, breakNext);
+        if (end >= 0 && b != null) {
+            end += breakTicks(b, breakNext);
+            end = breakEnd < 0 ? end : Math.min(end, breakEnd);
+        }
+        if (resume != null) {
+            return resume.end < 0 ? -1L : Math.max(end, resume.end);
+        }
+        return end < 0 || musicUntil < 0 ? end : Math.max(end, musicEnd);
     }
 
     /** What kind of event is on air: "Break 5, 2 of 6", "Legal ID", or "" for ordinary programme. */
@@ -1194,7 +1759,15 @@ public final class RadioStation {
             return "Legal ID";
         }
         AdBreak b = getBreak(airBreak);
-        return b == null ? "" : b.getName() + ", " + breakNext + " of " + b.items.size();
+        if (b != null) {
+            return b.getName() + ", " + breakNext + " of " + b.items.size();
+        }
+        return airMusic ? "Music until " + HourTime.formatPast((int) Math.floorMod(musicUntil / 1000L, 3600L)) : "";
+    }
+
+    /** Whether a break or a Legal ID is on air, rather than programme. */
+    public boolean isAirEvent() {
+        return airId || airBreak != 0;
     }
 
     public boolean isAirId() {
@@ -1251,8 +1824,10 @@ public final class RadioStation {
         return airStart;
     }
 
-    public long getFadeTick() {
-        return fadeTick;
+    /** Whether what is on air is being faded out at this tick. */
+    public boolean isFading(long now) {
+        long fade = getProgram().fadeTick;
+        return fade >= 0 && now >= fade;
     }
 
     public boolean isAuto() {
@@ -1325,13 +1900,34 @@ public final class RadioStation {
         tag.setInteger("NextId", nextId);
         tag.setBoolean("Sweep", sweep);
         tag.setBoolean("SweepFade", sweepFade);
-        tag.setLong("LastMinute", lastMinute);
+        tag.setLong("Clock", clockMs);
+        tag.setLong("ClockTick", clockTick);
         tag.setLong("LastId", lastIdTick);
         if (airClip != null) {
             tag.setTag("AirClip", airClip.write());
         }
         tag.setInteger("AirRef", airRef);
         tag.setBoolean("AirId", airId);
+        tag.setBoolean("AirIdTurn", airIdTurn);
+        tag.setLong("AirLimit", airLimit);
+        tag.setLong("BreakEnd", breakEnd);
+        if (musicUntil >= 0) {
+            tag.setLong("MusicUntil", musicUntil);
+            tag.setLong("MusicEnd", musicEnd);
+            tag.setInteger("MusicRow", musicRow);
+            tag.setInteger("MusicNext", musicNext);
+            tag.setBoolean("AirMusic", airMusic);
+        }
+        tag.setIntArray("MusicPlayed", toArray(musicPlayed));
+        for (int mic = 0; mic < MICS; mic++) {
+            if (micPlayer[mic] != null) {
+                tag.setUniqueId("Mic" + mic, micPlayer[mic]);
+                tag.setString("MicName" + mic, micName[mic]);
+            }
+        }
+        tag.setBoolean("GuestMode", guestMode);
+        tag.setByteArray("Logo", logo);
+        tag.setInteger("Temp", temperatureUnit.ordinal());
         tag.setInteger("AirBreak", airBreak);
         tag.setInteger("BreakNext", breakNext);
         tag.setInteger("BreakRow", breakRow);
@@ -1420,11 +2016,35 @@ public final class RadioStation {
         s.nextId = tag.getInteger("NextId");
         s.sweep = tag.getBoolean("Sweep");
         s.sweepFade = tag.getBoolean("SweepFade");
-        s.lastMinute = tag.getLong("LastMinute");
+        s.clockMs = tag.hasKey("Clock") ? tag.getLong("Clock") : -1L;
+        s.clockTick = tag.getLong("ClockTick");
         s.lastIdTick = tag.getLong("LastId");
         s.airClip = tag.hasKey("AirClip") ? Clip.read(tag.getCompoundTag("AirClip")) : null;
         s.airRef = tag.getInteger("AirRef");
         s.airId = tag.getBoolean("AirId");
+        s.airIdTurn = tag.getBoolean("AirIdTurn");
+        s.airLimit = tag.hasKey("AirLimit") ? tag.getLong("AirLimit") : -1L;
+        s.breakEnd = tag.hasKey("BreakEnd") ? tag.getLong("BreakEnd") : -1L;
+        if (tag.hasKey("MusicUntil")) {
+            s.musicUntil = tag.getLong("MusicUntil");
+            s.musicEnd = tag.getLong("MusicEnd");
+            s.musicRow = tag.getInteger("MusicRow");
+            s.musicNext = tag.getInteger("MusicNext");
+            s.airMusic = tag.getBoolean("AirMusic");
+        }
+        for (int played : tag.getIntArray("MusicPlayed")) {
+            s.musicPlayed.add(played);
+        }
+        for (int mic = 0; mic < MICS; mic++) {
+            if (tag.hasUniqueId("Mic" + mic)) {
+                s.micPlayer[mic] = tag.getUniqueId("Mic" + mic);
+                s.micName[mic] = tag.getString("MicName" + mic);
+            }
+        }
+        s.guestMode = tag.getBoolean("GuestMode");
+        s.logo = tag.getByteArray("Logo");
+        TemperatureUnit[] units = TemperatureUnit.values();
+        s.temperatureUnit = units[Math.floorMod(tag.getInteger("Temp"), units.length)];
         s.airBreak = tag.getInteger("AirBreak");
         s.breakNext = tag.getInteger("BreakNext");
         s.breakRow = tag.getInteger("BreakRow");

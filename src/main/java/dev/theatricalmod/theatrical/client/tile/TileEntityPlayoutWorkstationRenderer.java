@@ -8,7 +8,7 @@ package dev.theatricalmod.theatrical.client.tile;
 import dev.theatricalmod.theatrical.block.radio.BlockRadioProp;
 import dev.theatricalmod.theatrical.block.radio.BlockRadioTileProp;
 import dev.theatricalmod.theatrical.client.gui.screen.ScreenPlayoutWorkstation;
-import dev.theatricalmod.theatrical.radio.RadioCatalog;
+import dev.theatricalmod.theatrical.client.radio.StationLogos;
 import dev.theatricalmod.theatrical.radio.RadioStation;
 import dev.theatricalmod.theatrical.radio.StationProgram;
 import dev.theatricalmod.theatrical.tiles.radio.TileEntityPlayoutWorkstation;
@@ -68,12 +68,12 @@ public class TileEntityPlayoutWorkstationRenderer extends TileEntitySpecialRende
         Gui.drawRect(0, 0, WIDTH, HEIGHT, 0xFFE9E5B4);
         Gui.drawRect(0, 0, WIDTH, 9, 0xFF2C5F6E);
         GlStateManager.enableTexture2D();
+        RadioStation station = te.station();
         String head = te.getCallSign() + " " + StationProgram.formatFrequency(te.getFrequency());
         font.drawString(head, 2, 1, 0xFFFFFF);
-        String clock = worldClockShort(world.getWorldTime());
+        String clock = station == null ? "" : ScreenPlayoutWorkstation.timeOfDay(station.localTime(now), true);
         font.drawString(clock, WIDTH - 2 - font.getStringWidth(clock), 1, 0xFFFFFF);
 
-        RadioStation station = te.station();
         StationProgram program = te.getProgram();
         if (station == null || !program.isOnAir()) {
             font.drawString("OFF AIR", 4, 16, 0xFF8A836A);
@@ -86,11 +86,11 @@ public class TileEntityPlayoutWorkstationRenderer extends TileEntitySpecialRende
             font.drawString(countdown, 0, 0, 0xFF2E7D4F);
             GlStateManager.popMatrix();
             boolean live = program.isLive();
-            boolean event = !station.getAirEvent().isEmpty();
-            font.drawString(event ? station.isAirId() ? "ID" : "BREAK" : live ? "STREAM" : station.isAuto() ? "AUTO" : "LIVE", 3, 25,
-                    event || live || !station.isAuto() ? 0xFFC0392B : 0xFF4B3A8C);
+            boolean event = station.isAirEvent();
+            font.drawString(program.isMicOpen() ? "MIC" : event ? station.isAirId() ? "ID" : "BREAK" : live ? "STREAM" : station.isAuto() ? "AUTO" : "LIVE", 3, 25,
+                    program.isMicOpen() || event || live || !station.isAuto() ? 0xFFC0392B : 0xFF4B3A8C);
             long end = station.getAirEnd();
-            if (end > station.getAirStart()) {
+            if (program.hasProgramme() && end > station.getAirStart()) {
                 double fraction = Math.min(1D, (now - station.getAirStart()) / (double) (end - station.getAirStart()));
                 int done = (int) ((WIDTH - 6) * Math.max(0D, fraction));
                 GlStateManager.disableTexture2D();
@@ -102,18 +102,14 @@ public class TileEntityPlayoutWorkstationRenderer extends TileEntitySpecialRende
         RadioStation.LogItem next = station == null ? null : station.getCuedItem();
         font.drawString("Next:", 3, 52, 0xFF6B6650);
         font.drawString(next == null ? "-" : font.trimStringToWidth(station.itemTitle(next), WIDTH - 6), 3, 62, 0xFF2B4F2B);
-        font.drawString("Encore AirDeck", 3, 75, 0xFF9C967A);
+        String outside = te.temperatureText();
+        font.drawString(outside.isEmpty() ? "Encore AirDeck" : outside + " outside", 3, 75, 0xFF9C967A);
+        if (station != null) {
+            StationLogos.draw(station.getLogo(), WIDTH - 33, 71, 30, 13, true);
+        }
 
         GlStateManager.depthMask(true);
         GlStateManager.enableLighting();
         GlStateManager.popMatrix();
-    }
-
-    private static String worldClockShort(long worldTime) {
-        long day = Math.floorMod(worldTime, 24000L);
-        long minutes = (day * 36L / 600L + 6L * 60L) % (24L * 60L);
-        long hours = minutes / 60L;
-        long h12 = hours % 12L == 0 ? 12L : hours % 12L;
-        return String.format("%d:%02d %s", h12, minutes % 60L, hours < 12 ? "AM" : "PM");
     }
 }

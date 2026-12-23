@@ -144,6 +144,7 @@ public class TheatricalMod {
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
         getArtNetManager().shutdownAll();
+        dev.theatricalmod.theatrical.radio.VoiceRelay.clear();
     }
 
     private void registerCapabilities() {

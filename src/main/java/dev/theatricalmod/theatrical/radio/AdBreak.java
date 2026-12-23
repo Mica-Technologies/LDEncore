@@ -14,7 +14,7 @@ import java.util.TreeSet;
 
 /**
  * A named set of audio that airs as one block, from its first item to its last: "Break 5" and its
- * six ads. It airs where the log lists it, and, if it has minutes set, at those minutes past every
+ * six ads. It airs where the log lists it, and, if it has times set, at those times past every
  * hour of the server's real clock, once the song then playing has ended.
  */
 public final class AdBreak {
@@ -26,7 +26,8 @@ public final class AdBreak {
     public final int id;
     private String name;
     final List<Integer> items = new ArrayList<>();
-    private int[] minutes = new int[0];
+    /** Seconds past the hour, lowest first. */
+    private int[] times = new int[0];
 
     AdBreak(int id, String name) {
         this.id = id;
@@ -49,37 +50,43 @@ public final class AdBreak {
         return Collections.unmodifiableList(items);
     }
 
-    public boolean airsAt(int minuteOfHour) {
-        for (int m : minutes) {
-            if (m == minuteOfHour) {
-                return true;
+    /** Whether one of its times falls after {@code fromMs} and by {@code toMs}, on the same clock. */
+    boolean airsBetween(long fromMs, long toMs) {
+        long hour = HourTime.HOUR * 1000L;
+        for (long start = Math.floorDiv(fromMs, hour) * hour; start <= toMs; start += hour) {
+            for (int t : times) {
+                long at = start + t * 1000L;
+                if (at > fromMs && at <= toMs) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
     public boolean hasTimes() {
-        return minutes.length > 0;
+        return times.length > 0;
     }
 
-    /** The minutes as typed and shown: "20,50". */
-    public String minutesText() {
+    /** The times as typed and shown: "20:00,52:30". */
+    public String timesText() {
         StringBuilder out = new StringBuilder();
-        for (int m : minutes) {
-            out.append(out.length() == 0 ? "" : ",").append(String.format("%02d", m));
+        for (int t : times) {
+            out.append(out.length() == 0 ? "" : ",").append(HourTime.formatPast(t));
         }
         return out.toString();
     }
 
-    /** Reads "20,50" or ":20 :50"; anything that is not a minute of the hour is left out. */
-    void setMinutes(String text) {
+    /** Reads "20,52:30" or ":20 :50"; anything that is not a time within the hour is left out. */
+    void setTimes(String text) {
         TreeSet<Integer> found = new TreeSet<>();
-        for (String part : text.split("[^0-9]+")) {
-            if (!part.isEmpty() && part.length() <= 2 && Integer.parseInt(part) < 60 && found.size() < MAX_TIMES) {
-                found.add(Integer.parseInt(part));
+        for (String part : text.split("[^0-9:]+")) {
+            int t = part.isEmpty() ? -1 : HourTime.parse(part);
+            if (t >= 0 && t < HourTime.HOUR && found.size() < MAX_TIMES) {
+                found.add(t);
             }
         }
-        minutes = found.stream().mapToInt(Integer::intValue).toArray();
+        times = found.stream().mapToInt(Integer::intValue).toArray();
     }
 
     NBTTagCompound write() {
@@ -87,7 +94,7 @@ public final class AdBreak {
         tag.setInteger("Id", id);
         tag.setString("Name", name);
         tag.setIntArray("Items", items.stream().mapToInt(Integer::intValue).toArray());
-        tag.setIntArray("At", minutes.clone());
+        tag.setIntArray("AtSec", times.clone());
         return tag;
     }
 
@@ -96,7 +103,11 @@ public final class AdBreak {
         for (int ref : tag.getIntArray("Items")) {
             b.items.add(ref);
         }
-        b.minutes = tag.getIntArray("At");
+        b.times = tag.getIntArray("AtSec");
+        if (tag.hasKey("At")) {
+            // Whole minutes, before breaks could be set to the second.
+            b.times = java.util.Arrays.stream(tag.getIntArray("At")).map(m -> m * 60).toArray();
+        }
         return b;
     }
 }

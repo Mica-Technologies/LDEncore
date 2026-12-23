@@ -26,6 +26,9 @@ import java.util.UUID;
  * A Legal ID that cut into something carries it as its {@link #tail}: a client already playing that
  * keeps it going under the ID until {@link #tailCut}.
  *
+ * The studio's microphone ({@link #mic}) goes over all of this, or on its own when nothing else is on.
+ * The voice itself travels in packets of its own ({@code VoiceRelay}); the program only says it is on.
+ *
  * Immutable; a station makes a new one whenever what is on air changes.
  */
 public final class StationProgram {
@@ -44,7 +47,7 @@ public final class StationProgram {
     public final int track;
     /** The world tick the track started at; may be before now by any amount. */
     public final long startTick;
-    /** The world tick a Fade/Stop began, or -1. */
+    /** The world tick the fade-out begins or began, or -1. Ahead of time for an item with a set length. */
     public final long fadeTick;
     /** The live stream's name as the station lists it, or "". */
     public final String liveName;
@@ -61,6 +64,11 @@ public final class StationProgram {
     /** Audio that will be wanted at short notice, to fetch ahead of time, or null. */
     @Nullable
     public final Clip standby;
+    /** What the log plays next, to fetch before it is due, or null. */
+    @Nullable
+    public final Clip upNext;
+    /** Who is talking on the studio's microphone, over whatever else is on air; "" when it is off. */
+    public final String mic;
 
     public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick) {
         this(stationId, callSign, frequency, track, startTick, fadeTick, "", "");
@@ -68,12 +76,14 @@ public final class StationProgram {
 
     public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick,
                           String liveName, String liveUrl) {
-        this(stationId, callSign, frequency, track, startTick, fadeTick, liveName, liveUrl, null, null, -1L, null);
+        this(stationId, callSign, frequency, track, startTick, fadeTick, liveName, liveUrl, null, null, -1L, null, null, "");
     }
 
     public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick,
                           String liveName, String liveUrl, @Nullable Clip clip, @Nullable StationProgram tail, long tailCut,
-                          @Nullable Clip standby) {
+                          @Nullable Clip standby, @Nullable Clip upNext, String mic) {
+        this.upNext = upNext;
+        this.mic = mic == null ? "" : mic;
         this.clip = clip;
         this.tail = tail;
         this.tailCut = tailCut;
@@ -94,7 +104,7 @@ public final class StationProgram {
             return this;
         }
         return new StationProgram(stationId, callSign, otherFrequency, track, startTick, fadeTick, liveName, liveUrl,
-                clip, tail, tailCut, standby);
+                clip, tail, tailCut, standby, upNext, mic);
     }
 
     public boolean isLive() {
@@ -102,7 +112,16 @@ public final class StationProgram {
     }
 
     public boolean isOnAir() {
+        return hasProgramme() || isMicOpen();
+    }
+
+    /** Whether something besides the microphone is on air. */
+    public boolean hasProgramme() {
         return stationId != null && (track >= 0 || clip != null || isLive());
+    }
+
+    public boolean isMicOpen() {
+        return stationId != null && !mic.isEmpty();
     }
 
     /** How far into the track the station is at this world time, in milliseconds. */
@@ -124,7 +143,7 @@ public final class StationProgram {
      * another start. A fade alone does not change it, and neither does the frequency it arrives on.
      */
     public String streamKey() {
-        if (!isOnAir()) {
+        if (!hasProgramme()) {
             return "";
         }
         if (clip != null) {
@@ -147,7 +166,7 @@ public final class StationProgram {
             return clip.name;
         }
         RadioCatalog.Track t = getTrack();
-        return t == null ? "" : t.title;
+        return t != null ? t.title : isMicOpen() ? "Live: " + mic : "";
     }
 
     public String frequencyText() {
@@ -191,6 +210,12 @@ public final class StationProgram {
         if (standby != null) {
             tag.setTag("Standby", standby.write());
         }
+        if (upNext != null) {
+            tag.setTag("UpNext", upNext.write());
+        }
+        if (!mic.isEmpty()) {
+            tag.setString("Mic", mic);
+        }
         return tag;
     }
 
@@ -203,7 +228,8 @@ public final class StationProgram {
                 tag.getString("LiveName"), tag.getString("LiveUrl"),
                 tag.hasKey("Clip") ? Clip.read(tag.getCompoundTag("Clip")) : null,
                 tag.hasKey("Tail") ? read(tag.getCompoundTag("Tail")) : null, tag.getLong("TailCut"),
-                tag.hasKey("Standby") ? Clip.read(tag.getCompoundTag("Standby")) : null);
+                tag.hasKey("Standby") ? Clip.read(tag.getCompoundTag("Standby")) : null,
+                tag.hasKey("UpNext") ? Clip.read(tag.getCompoundTag("UpNext")) : null, tag.getString("Mic"));
     }
 
     @Override
@@ -219,6 +245,7 @@ public final class StationProgram {
                 && fadeTick == other.fadeTick && Objects.equals(stationId, other.stationId)
                 && callSign.equals(other.callSign) && liveName.equals(other.liveName) && liveUrl.equals(other.liveUrl)
                 && Objects.equals(clip, other.clip) && Objects.equals(standby, other.standby)
+                && Objects.equals(upNext, other.upNext) && mic.equals(other.mic)
                 && Objects.equals(tail, other.tail) && (tail == null || tailCut == other.tailCut);
     }
 
