@@ -26,6 +26,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -232,9 +233,12 @@ public final class RadioWorldData extends WorldSavedData {
     /** Once a world tick, server side. */
     public void tick(World world) {
         long now = world.getTotalWorldTime();
+        // The real clock, in the server's own time zone, so the top of the hour is the server's.
+        long wall = System.currentTimeMillis();
+        long localMs = wall + TimeZone.getDefault().getOffset(wall);
         List<RadioStation> changed = null;
         for (RadioStation station : stations.values()) {
-            if (station.update(now)) {
+            if (station.update(now, localMs)) {
                 if (changed == null) {
                     changed = new ArrayList<>();
                 }

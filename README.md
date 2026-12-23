@@ -148,7 +148,10 @@ upstream's power cable carried nothing a head could use.
 The fork also adds a **working FM radio station**, which upstream never had: a playout
 workstation plays the Alto Radio music library through a log with Auto, hot buttons and a live
 monitor, and a Live Events tab takes internet radio and HLS streams (`.m3u8`) on air with their
-now-playing text, from a list the server sets (operators may add their own). FM antennas carry it
+now-playing text, from a list the server sets (operators may add their own). It airs ad breaks
+from the log or at set minutes of the hour, and an hourly AutoSweep plays the Legal ID over the
+end of whatever is on; the ID is a recording or, when City Super Mod's Text to Speech is installed
+beside it, spoken text (no voice is bundled here). FM antennas carry it
 over a range set in each antenna's screen, on their own frequency if wanted, so one station can be
 on several frequencies at once; tabletop radios, studio speakers and other mods' portable radios
 and speaker systems (through a small reflection-only API, with no dependency either way) play it, every player hearing

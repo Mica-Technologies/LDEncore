@@ -44,7 +44,7 @@ own; the rest are the server's.
 | `defaultRange` | `1024` | The range a newly placed FM antenna starts with, in blocks (16 to 60000). After that, each antenna's range is set in its own screen; height does not matter. |
 | `transmitterRangeLimit` | `16384` | The farthest any antenna can be set to reach, in its screen (16 to 60000). |
 | `liveStreams` | KSRW 92.5 FM Bishop, and NOAA Weather Radio KWO37 Oxnard, WXK58 Reno and KHB35 Boston | The live streams every station's Live Events tab offers, one per line as `Name\|address`, for example `NOAA Weather\|https://example.org/stream.mp3`. Only `http` and `https` addresses are used. A few servers accept only TLS ciphers current Java refuses; give those their `http://` address. |
-| `opsMayAddStreams` | `true` | Let operators (level 2) add their own live streams to a station, alongside the list above. |
+| `opsMayAddStreams` | `true` | Let operators (level 2) type in web addresses on a workstation: live streams alongside the list above, and MP3 recordings on the Spots tab. |
 | `studioLinkRange` | `48` | How far from its playout workstation an antenna picks up the studio feed, in blocks. |
 
 ## `artnet`

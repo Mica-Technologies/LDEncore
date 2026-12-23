@@ -27,6 +27,8 @@ import java.util.List;
  * The lengths live in the jar, not in the audio, because the server runs the show log and never
  * touches the audio: it has to know when a track ends to start the next one in Auto. Only the
  * client fetches the files.
+ *
+ * Stations save tracks by their place in the list, so new ones go at its end.
  */
 public final class RadioCatalog {
 
@@ -35,8 +37,11 @@ public final class RadioCatalog {
         public final String title;
         public final String file;
         public final long durationMs;
+        /** An ad, news report or Legal ID ("spot": true in the list): never part of Fill or Shuffle. */
+        public final boolean spot;
 
-        Track(int index, String title, String file, long durationMs) {
+        Track(int index, String title, String file, long durationMs, boolean spot) {
+            this.spot = spot;
             this.index = index;
             this.title = title;
             this.file = file;
@@ -84,7 +89,7 @@ public final class RadioCatalog {
             for (JsonElement element : list) {
                 JsonObject track = element.getAsJsonObject();
                 tracks.add(new Track(tracks.size(), track.get("title").getAsString(), track.get("file").getAsString(),
-                        track.get("durationMs").getAsLong()));
+                        track.get("durationMs").getAsLong(), track.has("spot") && track.get("spot").getAsBoolean()));
             }
         } catch (Exception e) {
             TheatricalMod.LOGGER.error("Could not read the radio catalog", e);

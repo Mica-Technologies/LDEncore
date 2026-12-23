@@ -73,7 +73,7 @@ See [Radio station](../guide/radio-station.md).
 
 | Block | What it is |
 |---|---|
-| **Playout Workstation** | A radio station: plays its log of tracks, with Auto, hot buttons and a live monitor. |
+| **Playout Workstation** | A radio station: plays its log of tracks, ad breaks and live streams, with Auto, an hourly Legal ID, hot buttons and a live monitor. |
 | **FM Broadcast Antenna** | Carries a station over the air, by default the nearest workstation's; right-click to set its range, station and frequency. |
 | **Antenna Mast Section** | Steel lattice mast to raise an antenna. |
 | **Tabletop Radio** | Tunes to an FM frequency and plays the station an antenna carries there. |

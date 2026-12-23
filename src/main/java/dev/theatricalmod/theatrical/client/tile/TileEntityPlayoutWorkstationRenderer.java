@@ -86,8 +86,9 @@ public class TileEntityPlayoutWorkstationRenderer extends TileEntitySpecialRende
             font.drawString(countdown, 0, 0, 0xFF2E7D4F);
             GlStateManager.popMatrix();
             boolean live = program.isLive();
-            font.drawString(live ? "STREAM" : station.isAuto() ? "AUTO" : "LIVE", 3, 25,
-                    live || !station.isAuto() ? 0xFFC0392B : 0xFF4B3A8C);
+            boolean event = !station.getAirEvent().isEmpty();
+            font.drawString(event ? station.isAirId() ? "ID" : "BREAK" : live ? "STREAM" : station.isAuto() ? "AUTO" : "LIVE", 3, 25,
+                    event || live || !station.isAuto() ? 0xFFC0392B : 0xFF4B3A8C);
             long end = station.getAirEnd();
             if (end > station.getAirStart()) {
                 double fraction = Math.min(1D, (now - station.getAirStart()) / (double) (end - station.getAirStart()));
@@ -100,7 +101,7 @@ public class TileEntityPlayoutWorkstationRenderer extends TileEntitySpecialRende
         }
         RadioStation.LogItem next = station == null ? null : station.getCuedItem();
         font.drawString("Next:", 3, 52, 0xFF6B6650);
-        font.drawString(next == null ? "-" : font.trimStringToWidth(next.title(), WIDTH - 6), 3, 62, 0xFF2B4F2B);
+        font.drawString(next == null ? "-" : font.trimStringToWidth(station.itemTitle(next), WIDTH - 6), 3, 62, 0xFF2B4F2B);
         font.drawString("Encore AirDeck", 3, 75, 0xFF9C967A);
 
         GlStateManager.depthMask(true);

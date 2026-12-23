@@ -6,6 +6,7 @@
 package dev.theatricalmod.theatrical.client.radio;
 
 import dev.theatricalmod.theatrical.TheatricalMod;
+import dev.theatricalmod.theatrical.radio.Clip;
 import dev.theatricalmod.theatrical.radio.RadioCatalog;
 import dev.theatricalmod.theatrical.radio.StationProgram;
 import javazoom.jl.decoder.Bitstream;
@@ -17,6 +18,9 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.openal.AL10;
 
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -129,6 +133,8 @@ final class StationStream {
         try {
             if (program.isLive()) {
                 decodeLive();
+            } else if (program.clip != null) {
+                decodeClip(program.clip, worldTime);
             } else {
                 decodeTrack(worldTime);
             }
@@ -153,6 +159,57 @@ final class StationStream {
         try (InputStream in = new BufferedInputStream(new FileInputStream(file), 65536)) {
             // Join the station where it is now, worked out after the download, not before.
             decodeMp3(in, program.positionMs(worldTime.getAsLong(), 0F));
+        }
+    }
+
+    /** One of the station's own recordings, or a spoken line. */
+    private void decodeClip(Clip clip, LongSupplier worldTime) throws Exception {
+        if (clip.isSpeech() && !SpeechBridge.isAvailable()) {
+            // No voice in this game: the radio shows the words and stays quiet for them.
+            return;
+        }
+        File file = RadioCache.fetchClip(clip, () -> stopped);
+        if (stopped) {
+            return;
+        }
+        long position = program.positionMs(worldTime.getAsLong(), 0F);
+        if (clip.isSpeech()) {
+            try (AudioInputStream in = AudioSystem.getAudioInputStream(file)) {
+                decodeWav(in, position);
+            }
+            return;
+        }
+        try (InputStream in = new BufferedInputStream(new FileInputStream(file), 65536)) {
+            decodeMp3(in, position);
+        }
+    }
+
+    /** 16-bit PCM, as the voice engine makes it; its rate differs from voice to voice. */
+    private void decodeWav(AudioInputStream in, long skipMs) throws Exception {
+        AudioFormat format = in.getFormat();
+        if (format.getSampleSizeInBits() != 16) {
+            throw new java.io.IOException("unexpected speech format " + format);
+        }
+        int rate = Math.round(format.getSampleRate());
+        int frame = format.getFrameSize();
+        int low = format.isBigEndian() ? 1 : 0;
+        long skip = skipMs * rate / 1000L * frame;
+        long n;
+        while (skip > 0 && (n = in.skip(skip)) > 0) {
+            skip -= n;
+        }
+        Mono mono = new Mono();
+        byte[] pcm = new byte[frame * 1024];
+        int read;
+        while (!stopped && (read = in.read(pcm)) > 0) {
+            for (int i = 0; i + frame <= read; i += frame) {
+                if (!mono.add((short) ((pcm[i + low] & 0xFF) | (pcm[i + 1 - low] << 8)), rate)) {
+                    return;
+                }
+            }
+        }
+        if (!stopped) {
+            mono.flush();
         }
     }
 

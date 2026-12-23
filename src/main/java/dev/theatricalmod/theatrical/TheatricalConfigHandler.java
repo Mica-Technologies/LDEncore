@@ -117,8 +117,9 @@ public final class TheatricalConfigHandler {
         };
 
         @Config.Comment({
-                "Whether operators (permission level 2) may type in a stream address of their own on a",
-                "workstation, besides the list above. Other players can only pick from the list."
+                "Whether operators (permission level 2) may type in web addresses of their own on a",
+                "workstation: streams besides the list above, and MP3 recordings for the Spots tab.",
+                "Other players can only use what is already there."
         })
         public boolean opsMayAddStreams = true;
 

@@ -20,7 +20,11 @@ import java.util.UUID;
  * in the track they are without any per-listener timing.
  *
  * A program is either a catalog track ({@link #track} at or above 0) or a live stream
- * ({@link #liveUrl} not empty). A live stream has no position: every listener joins it as it is.
+ * ({@link #liveUrl} not empty), or one of the station's own clips ({@link #clip}). A live stream
+ * has no position: every listener joins it as it is.
+ *
+ * A Legal ID that cut into something carries it as its {@link #tail}: a client already playing that
+ * keeps it going under the ID until {@link #tailCut}.
  *
  * Immutable; a station makes a new one whenever what is on air changes.
  */
@@ -46,6 +50,17 @@ public final class StationProgram {
     public final String liveName;
     /** The live stream's address, or "" when the program is not a live stream. */
     public final String liveUrl;
+    /** The station's own recording or spoken line on air, or null. */
+    @Nullable
+    public final Clip clip;
+    /** What this program interrupted, or null. */
+    @Nullable
+    public final StationProgram tail;
+    /** The world tick the tail falls silent. */
+    public final long tailCut;
+    /** Audio that will be wanted at short notice, to fetch ahead of time, or null. */
+    @Nullable
+    public final Clip standby;
 
     public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick) {
         this(stationId, callSign, frequency, track, startTick, fadeTick, "", "");
@@ -53,6 +68,16 @@ public final class StationProgram {
 
     public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick,
                           String liveName, String liveUrl) {
+        this(stationId, callSign, frequency, track, startTick, fadeTick, liveName, liveUrl, null, null, -1L, null);
+    }
+
+    public StationProgram(@Nullable UUID stationId, String callSign, int frequency, int track, long startTick, long fadeTick,
+                          String liveName, String liveUrl, @Nullable Clip clip, @Nullable StationProgram tail, long tailCut,
+                          @Nullable Clip standby) {
+        this.clip = clip;
+        this.tail = tail;
+        this.tailCut = tailCut;
+        this.standby = standby;
         this.stationId = stationId;
         this.callSign = callSign == null ? "" : callSign;
         this.frequency = frequency;
@@ -68,7 +93,8 @@ public final class StationProgram {
         if (otherFrequency == frequency || stationId == null) {
             return this;
         }
-        return new StationProgram(stationId, callSign, otherFrequency, track, startTick, fadeTick, liveName, liveUrl);
+        return new StationProgram(stationId, callSign, otherFrequency, track, startTick, fadeTick, liveName, liveUrl,
+                clip, tail, tailCut, standby);
     }
 
     public boolean isLive() {
@@ -76,7 +102,7 @@ public final class StationProgram {
     }
 
     public boolean isOnAir() {
-        return stationId != null && (track >= 0 || isLive());
+        return stationId != null && (track >= 0 || clip != null || isLive());
     }
 
     /** How far into the track the station is at this world time, in milliseconds. */
@@ -101,6 +127,9 @@ public final class StationProgram {
         if (!isOnAir()) {
             return "";
         }
+        if (clip != null) {
+            return stationId + "/clip/" + clip.audioKey() + "/" + startTick;
+        }
         return isLive() ? stationId + "/live/" + liveUrl + "/" + startTick : stationId + "/" + track + "/" + startTick;
     }
 
@@ -113,6 +142,9 @@ public final class StationProgram {
     public String title() {
         if (isLive()) {
             return liveName;
+        }
+        if (clip != null) {
+            return clip.name;
         }
         RadioCatalog.Track t = getTrack();
         return t == null ? "" : t.title;
@@ -149,6 +181,16 @@ public final class StationProgram {
             tag.setString("LiveName", liveName);
             tag.setString("LiveUrl", liveUrl);
         }
+        if (clip != null) {
+            tag.setTag("Clip", clip.write());
+        }
+        if (tail != null) {
+            tag.setTag("Tail", tail.write());
+            tag.setLong("TailCut", tailCut);
+        }
+        if (standby != null) {
+            tag.setTag("Standby", standby.write());
+        }
         return tag;
     }
 
@@ -158,7 +200,10 @@ public final class StationProgram {
         }
         return new StationProgram(tag.getUniqueId("Station"), tag.getString("Call"), tag.getInteger("Freq"),
                 tag.getInteger("Track"), tag.getLong("Start"), tag.hasKey("Fade") ? tag.getLong("Fade") : -1L,
-                tag.getString("LiveName"), tag.getString("LiveUrl"));
+                tag.getString("LiveName"), tag.getString("LiveUrl"),
+                tag.hasKey("Clip") ? Clip.read(tag.getCompoundTag("Clip")) : null,
+                tag.hasKey("Tail") ? read(tag.getCompoundTag("Tail")) : null, tag.getLong("TailCut"),
+                tag.hasKey("Standby") ? Clip.read(tag.getCompoundTag("Standby")) : null);
     }
 
     @Override
@@ -172,11 +217,13 @@ public final class StationProgram {
         StationProgram other = (StationProgram) o;
         return frequency == other.frequency && track == other.track && startTick == other.startTick
                 && fadeTick == other.fadeTick && Objects.equals(stationId, other.stationId)
-                && callSign.equals(other.callSign) && liveName.equals(other.liveName) && liveUrl.equals(other.liveUrl);
+                && callSign.equals(other.callSign) && liveName.equals(other.liveName) && liveUrl.equals(other.liveUrl)
+                && Objects.equals(clip, other.clip) && Objects.equals(standby, other.standby)
+                && Objects.equals(tail, other.tail) && (tail == null || tailCut == other.tailCut);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(stationId, callSign, frequency, track, startTick, fadeTick, liveUrl);
+        return Objects.hash(stationId, callSign, frequency, track, startTick, fadeTick, liveUrl, clip);
     }
 }

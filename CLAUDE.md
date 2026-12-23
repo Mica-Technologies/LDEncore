@@ -244,6 +244,17 @@ client/radio/           from TheatricalMod.onWorldTick), NOT in their tiles, so 
                         timed live streams), cue, Auto, hot buttons and the stream list, and
                         builds an immutable StationProgram (track or live URL, start world tick,
                         fade tick) that every client derives the playback position from.
+                        Its other audio is Carts (an MP3 address or a spoken ID; the client
+                        that adds one reports its length, since the server never touches
+                        audio), grouped into AdBreaks. An audio ref is one int: >= 0 a catalog
+                        track, -1 none, -1 - id a cart; so catalog tracks are only ever
+                        appended. onItemEnded is the priority order (Legal ID, rest of the
+                        break, interrupted live stream, timed breaks, log). The AutoSweep
+                        and timed breaks use the server's real local time. A sweep's overlap is
+                        StationProgram.tail/tailCut: the client keeps the old stream until the
+                        cut. Speech is CSM's CsmTts.synthesize by reflection
+                        (client/radio/SpeechBridge; radio/SpeechSupport is the server-safe
+                        check), always optional.
                         Transmitter (per antenna position) has a range set in its screen, an
                         optional own frequency and an optional chosen station; coverage is a
                         distance check in RadioWorldData.receive. The workstation tile is a view:

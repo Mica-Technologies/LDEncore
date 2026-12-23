@@ -47,6 +47,10 @@ import java.util.UUID;
  * range, heard from between its speakers. At volume 0 it is held: its stream runs on unheard, so
  * the station is still there when a page over it ends.
  *
+ * A Legal ID that cuts into the programme plays over it: the stream it interrupted moves to
+ * {@link #TAILS} and carries on under the ID until the cut. A live stream is kept, unheard, until
+ * the ID is over, so it is back at once rather than after connecting again.
+ *
  * Each station plays on one of the sources {@link RadioSources} reserved; with none free, a
  * station waits rather than asking OpenAL for one every tick.
  */
@@ -62,6 +66,8 @@ public final class RadioAudioEngine {
     private static final int LIVE_RETRY_TICKS = 200;
 
     private static final Map<UUID, StationStream> STREAMS = new HashMap<>();
+    /** Streams a Legal ID interrupted, by station. */
+    private static final Map<UUID, StationStream> TAILS = new HashMap<>();
     private static final Map<UUID, Float> LEVELS = new HashMap<>();
     private static final java.util.Set<String> FINISHED = new java.util.HashSet<>();
     private static final Map<UUID, Long> RETRY_AT = new HashMap<>();
@@ -150,7 +156,7 @@ public final class RadioAudioEngine {
                 && mc.gameSettings.getSoundLevel(SoundCategory.RECORDS) > 0F;
         ticks++;
         PortableRadios.INSTANCE.tick();
-        boolean ready = RadioSources.refresh(TheatricalConfigHandler.RADIO.maxStations);
+        boolean ready = RadioSources.refresh(TheatricalConfigHandler.RADIO.maxStations * 2);
         if (world == null || listener == null || !TheatricalConfigHandler.RADIO.playAudio || !audible || !ready) {
             stopAll();
             return;
@@ -221,6 +227,14 @@ public final class RadioAudioEngine {
         while (it.hasNext()) {
             Map.Entry<UUID, StationStream> entry = it.next();
             Heard h = keep.get(entry.getKey());
+            if (h != null && h.program.tail != null && !h.program.streamKey().equals(entry.getValue().key)
+                    && h.program.tail.streamKey().equals(entry.getValue().key)) {
+                // Cut into by a Legal ID: it goes on underneath.
+                closeTail(entry.getKey());
+                TAILS.put(entry.getKey(), entry.getValue());
+                it.remove();
+                continue;
+            }
             if (h == null || !h.program.streamKey().equals(entry.getValue().key) || entry.getValue().isDone()) {
                 if (entry.getValue().isDone() && entry.getValue().program.isLive()) {
                     // A live stream that dropped: try it again in a while rather than give up.
@@ -237,8 +251,36 @@ public final class RadioAudioEngine {
                 LEVELS.remove(entry.getKey());
             }
         }
+        TAILS.entrySet().removeIf(entry -> {
+            Heard h = keep.get(entry.getKey());
+            StationStream tail = entry.getValue();
+            if (h != null && h.program.streamKey().equals(tail.key) && !tail.isDone()) {
+                // The ID is over and the station is back on the stream: carry on with it.
+                StationStream current = STREAMS.put(entry.getKey(), tail);
+                if (current != null) {
+                    current.close();
+                }
+                return true;
+            }
+            boolean wanted = h != null && h.program.tail != null && h.program.tail.streamKey().equals(tail.key)
+                    && !tail.isDone() && (tail.program.isLive() || worldTime < h.program.tailCut);
+            if (!wanted) {
+                tail.close();
+            }
+            return !wanted;
+        });
         for (Heard h : keep.values()) {
+            if (h.program.standby != null) {
+                ClipLoader.prepare(h.program.standby);
+            }
             StationStream stream = STREAMS.get(h.program.stationId);
+            double distance = Math.sqrt(h.distanceSq);
+            float falloff = h.atListener ? 1F : (float) Math.max(0D, 1D - distance / h.fadeRange);
+            float gain = categoryVolume * h.volume * falloff * h.program.fadeGain(worldTime);
+            StationStream tail = TAILS.get(h.program.stationId);
+            if (tail != null && !tail.update(h.x, h.y, h.z, worldTime < h.program.tailCut ? gain : 0F, paused)) {
+                closeTail(h.program.stationId);
+            }
             if (stream == null && FINISHED.contains(h.program.streamKey())) {
                 continue;
             }
@@ -255,9 +297,6 @@ public final class RadioAudioEngine {
                 stream = new StationStream(h.program, () -> worldTime, source);
                 STREAMS.put(h.program.stationId, stream);
             }
-            double distance = Math.sqrt(h.distanceSq);
-            float falloff = h.atListener ? 1F : (float) Math.max(0D, 1D - distance / h.fadeRange);
-            float gain = categoryVolume * h.volume * falloff * h.program.fadeGain(worldTime);
             if (h.speakers) {
                 // Eases about nine tenths of the way in a quarter of a second.
                 float step = (gain - stream.lastGain) * 0.4F;
@@ -276,7 +315,18 @@ public final class RadioAudioEngine {
         }
     }
 
+    private static void closeTail(UUID station) {
+        StationStream tail = TAILS.remove(station);
+        if (tail != null) {
+            tail.close();
+        }
+    }
+
     private static void stopAll() {
+        for (StationStream tail : TAILS.values()) {
+            tail.close();
+        }
+        TAILS.clear();
         if (STREAMS.isEmpty()) {
             return;
         }

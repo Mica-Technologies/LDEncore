@@ -57,10 +57,11 @@ The workstation's screen is laid out like the playout software real stations use
 - **Next** and **Go**: the cued item, and the button that puts it on air now. Space is Go too.
 - **Log**: the running order. Each row shows how long until it starts. Select a row, then
   **Cue** it, move it **Up** or **Down**, or **Remove** it. **Fill** puts the whole library in the
-  log, **Shuffle** does the same in random order, and **Clear** empties it.
+  log, **Shuffle** does the same in random order, and **Clear** empties it. New items go after the
+  selected row, or at the end when none is selected; click a selected row again to deselect it.
 - **Hot Buttons**: eight one-press tracks, such as jingles, played out of the log's order.
 - **Library**: every track. Select one, then **Add to log**, or assign it to a hot button.
-- **Live Events**: internet streams (see below).
+- **Live Events**, **Spots**, **Breaks**, **AutoSweep**: see below.
 - **Footer**: the station's call sign (type it, up to eight letters and numbers) and its
   frequency (FM, 87.9 to 107.9 in steps of 0.2).
 
@@ -88,6 +89,64 @@ Server operators (level 2) see **Name** and **URL** fields and **Remove** on thi
 the station's own streams, unless the server turned that off (`opsMayAddStreams`). The server's
 list is set with `liveStreams`, and starts with KSRW 92.5 FM Bishop and NOAA Weather Radio from
 Oxnard, Reno and Boston; see [Configuration](../reference/configuration.md#radio).
+
+## Spots and ad breaks
+
+A **spot** is a recording that is not music: an ad, a news report, the weather. The **Spots** tab
+lists the ones this station can use. Operators (level 2) add one by typing a **Name** and the web
+address of an MP3 file, then **Add**. The game downloads the file to measure its length, so it
+takes a moment to appear. From there, **Add to log** plays a spot on its own, and **Set as hot**
+puts it on a hot button.
+
+A **break** is a set of spots that airs as one item. To make one:
+
+1. On the **Breaks** tab, press **New** and give the break a name.
+2. On the **Spots** tab, or in the **Library**, select an item and press **Add to** *(its name)*. Repeat
+   for each one, in the order they should air. A break can be as long as you like.
+3. Back on **Breaks**, change the order with **Up** and **Down**, or remove an item with
+   **Take out**.
+
+Then choose when it airs, either way or both:
+
+- **Add to log** puts the break in the running order.
+- **At minutes** airs it at set times past every hour, up to four of them: `20,50` means :20 and
+  :50. It waits for the current song to end, then the log carries on where it was. It needs
+  **Auto** on.
+
+Once a break starts, every spot in it plays, then the station moves on.
+
+## AutoSweep and the Legal ID
+
+Real stations identify themselves at the top of every hour. **AutoSweep** does that for yours: on
+the hour, by the server's real-world clock and not the game's day, it airs the **Legal ID** and
+then moves the log on. Turn it on with the **AutoSweep off/on** button. It works while the station
+is on air with **Auto** on.
+
+- **Style: Cut** starts the ID on top of the song and cuts the song off partway through.
+  **Style: Fade** fades the song out, then plays the ID.
+- Afterwards the log jumps to its next **AutoSweep** row, so you can line up what follows each
+  hour. With no such row it plays the next item. **Add row to log** adds one.
+- If the log reaches an AutoSweep row by itself, the ID airs right away.
+- An ID that aired in the ten minutes before the hour, from its row or from **Sweep now**, counts as
+  that hour's, and AutoSweep does not repeat it. The tab says so.
+- During an ad break, the current spot finishes, the ID airs, and the break carries on.
+- A live stream comes back after the ID.
+- **Sweep now** runs one at once.
+
+A station can keep up to eight IDs, and takes them in turn. There are two kinds:
+
+- **A recording**: select it on the **Spots** tab and press **Use as Legal ID**.
+- **Spoken text**: type it on the **AutoSweep** tab, choose a voice and press **Add**. `{call}` and
+  `{freq}` become the station's call sign and frequency. For example: *You are listening to
+  {call} {freq} FM. Independence, California. Serving the Eastern Sierra.* If the voice reads a
+  call sign as a word, type its letters with spaces: *K S R W*.
+
+!!! note
+
+    Spoken IDs use the voices of
+    [City Super Mod](https://github.com/Mica-Technologies/minecraft-city-super-mod)'s Text to
+    Speech module, so the server and the players need it installed, in a version newer than
+    2026.12.22. Without it the station skips spoken IDs and still plays recorded ones.
 
 ## The studio
 

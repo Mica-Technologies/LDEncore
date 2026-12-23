@@ -31,8 +31,29 @@ branch carries the canonical copy of its own section.
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026.12.23
+
 ### Added
 
+- **Ad breaks on the Encore AirDeck.** A break is a named set of spots (ads, news, weather) that
+  airs as one item: every spot in order, then on with the log. It can sit in the log, air at up to
+  four set minutes past every hour once the current item ends, or both. Spots come from the
+  library or from an MP3 web address an operator types on the new Spots tab; the player's game
+  downloads it, measures its length and caches it.
+- **AutoSweep and Legal IDs.** With AutoSweep on, a station in Auto airs its Legal ID at the top of
+  every real-world hour. *Cut* starts the ID over the song and cuts the song off partway through;
+  *Fade* fades the song out first. The log then jumps to its next AutoSweep row, or to the next
+  item if it has none. During a break the current spot finishes, the ID airs, and the break carries
+  on; a live stream comes back after the ID. An AutoSweep row the log reaches by itself airs the ID
+  at once, and within ten minutes of the hour it counts as that hour's. AutoSweep is off until
+  someone turns it on. A station keeps up to eight IDs and takes them in turn.
+- **Spoken Legal IDs, with City Super Mod.** An ID can be text, with `{call}` and `{freq}` filled
+  in, read by a voice chosen per ID. The voices are City Super Mod's Text to Speech module, looked
+  up at run time: nothing is bundled, and without a version that offers it spoken IDs are skipped
+  and recorded ones still air.
+- New log rows go after the selected row instead of always at the end.
 - **Speaker systems from other mods.** `PortableRadio.tuneSpeakers` lets another mod's paging or
   intercom system play a station over many fixed speakers. The signal is judged at the system's
   receiver rather than at each speaker, the speakers have a hearing range of their own, and the
@@ -41,6 +62,7 @@ branch carries the canonical copy of its own section.
 
 ### Changed
 
+- `radio.opsMayAddStreams` now also covers the MP3 addresses on the Spots tab.
 - A radio another mod tunes through `PortableRadio` may be up to 1088 blocks from the player
   (128 before), since a system's receiver can be well away from its speakers. Scans stay at 128.
 

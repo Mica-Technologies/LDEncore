@@ -33,7 +33,34 @@ public class StationActionPacket implements IMessage {
         /** text = name + '|' + address; operators only. */
         LIVE_ADD,
         /** a = index among the station's own (not the server's) streams; operators only. */
-        LIVE_REMOVE
+        LIVE_REMOVE,
+        /** text = name + '|' + address, b = length in ms; operators only. */
+        SPOT_ADD,
+        /** a = cart id; operators only. */
+        SPOT_REMOVE,
+        BREAK_NEW,
+        /** a = break id, for this and the rest of the break actions. */
+        BREAK_REMOVE,
+        /** text = name + '|' + minutes past the hour. */
+        BREAK_EDIT,
+        /** b = log row to go after, or -1 for the end. */
+        BREAK_LOG,
+        /** b = track index or cart ref. */
+        BREAK_ITEM_ADD,
+        /** b = index in the break, for this and the next two. */
+        BREAK_ITEM_REMOVE, BREAK_ITEM_UP, BREAK_ITEM_DOWN,
+        SWEEP_TOGGLE, SWEEP_STYLE,
+        /** b = log row to go after, or -1 for the end. */
+        SWEEP_LOG,
+        SWEEP_NOW,
+        /** a = track index or cart ref to serve as a Legal ID. */
+        ID_ADD,
+        /** a = the spoken ID to replace, or 0 for a new one; text = voice + '|' + words. */
+        ID_SPEAK,
+        /** a = place in the list of Legal IDs. */
+        ID_REMOVE,
+        /** a = cart id, b = length in ms, text = hash of the words measured. */
+        SPEECH_LENGTH
     }
 
     private static final int MAX_TEXT = LiveStreams.MAX_NAME + 1 + LiveStreams.MAX_URL;
@@ -97,9 +124,10 @@ public class StationActionPacket implements IMessage {
                 EntityPlayerMP player = ctx.getServerHandler().player;
                 long now = tile.now();
                 Action action = actions[message.action];
-                if ((action == Action.LIVE_ADD || action == Action.LIVE_REMOVE) && !mayEditStreams(player)) {
+                if ((action == Action.LIVE_ADD || action == Action.LIVE_REMOVE || action == Action.SPOT_ADD
+                        || action == Action.SPOT_REMOVE) && !mayEditStreams(player)) {
                     player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
-                            + "Only operators can add or remove stream addresses here"), true);
+                            + "Only operators can add or remove web addresses here"), true);
                     return;
                 }
                 // Every index is range-checked by the station itself.
@@ -124,7 +152,7 @@ public class StationActionPacket implements IMessage {
                             station.setHot(message.a, message.b);
                             break;
                         case LOG_ADD:
-                            station.addToLog(message.a);
+                            station.addToLog(message.a, message.b);
                             break;
                         case LOG_REMOVE:
                             station.removeFromLog(message.a);
@@ -163,7 +191,7 @@ public class StationActionPacket implements IMessage {
                         case LIVE_LOG: {
                             RadioStation.LiveSource source = LiveStreams.at(LiveStreams.presets(), station, message.a);
                             if (source != null) {
-                                station.addLiveToLog(source, message.b);
+                                station.addLiveToLog(source, message.b, number(message.text, -1));
                             }
                             break;
                         }
@@ -183,12 +211,90 @@ public class StationActionPacket implements IMessage {
                         case LIVE_REMOVE:
                             station.removeCustomLive(message.a);
                             break;
+                        case SPOT_ADD: {
+                            String[] parts = split(message.text);
+                            RadioStation.LiveSource source = LiveStreams.clean(parts[0], parts[1]);
+                            if (source != null && !station.addSpot(source, message.b)) {
+                                player.sendStatusMessage(new TextComponentString(TextFormatting.YELLOW
+                                        + "This station already has " + RadioStation.MAX_CARTS + " spots and spoken IDs"), true);
+                            }
+                            break;
+                        }
+                        case SPOT_REMOVE:
+                            station.removeCart(message.a);
+                            break;
+                        case BREAK_NEW:
+                            station.addBreak();
+                            break;
+                        case BREAK_REMOVE:
+                            station.removeBreak(message.a);
+                            break;
+                        case BREAK_EDIT: {
+                            String[] parts = split(message.text);
+                            station.editBreak(message.a, parts[0], parts[1]);
+                            break;
+                        }
+                        case BREAK_LOG:
+                            station.addBreakToLog(message.a, message.b);
+                            break;
+                        case BREAK_ITEM_ADD:
+                            station.addToBreak(message.a, message.b);
+                            break;
+                        case BREAK_ITEM_REMOVE:
+                            station.removeBreakItem(message.a, message.b);
+                            break;
+                        case BREAK_ITEM_UP:
+                            station.moveBreakItem(message.a, message.b, -1);
+                            break;
+                        case BREAK_ITEM_DOWN:
+                            station.moveBreakItem(message.a, message.b, 1);
+                            break;
+                        case SWEEP_TOGGLE:
+                            station.toggleSweep();
+                            break;
+                        case SWEEP_STYLE:
+                            station.toggleSweepFade();
+                            break;
+                        case SWEEP_LOG:
+                            station.addSweepToLog(message.b);
+                            break;
+                        case SWEEP_NOW:
+                            station.sweepNow(now);
+                            break;
+                        case ID_ADD:
+                            station.addId(message.a);
+                            break;
+                        case ID_SPEAK: {
+                            String[] parts = split(message.text);
+                            station.setSpokenId(message.a, parts[1], parts[0]);
+                            break;
+                        }
+                        case ID_REMOVE:
+                            station.removeId(message.a);
+                            break;
+                        case SPEECH_LENGTH:
+                            station.measured(message.a, message.b, number(message.text, 0));
+                            break;
                         default:
                             break;
                     }
                 });
             });
             return null;
+        }
+
+        /** The text before and after its first bar; the second is empty when there is none. */
+        private static String[] split(String text) {
+            int bar = text.indexOf('|');
+            return bar < 0 ? new String[]{text, ""} : new String[]{text.substring(0, bar), text.substring(bar + 1)};
+        }
+
+        private static int number(String text, int otherwise) {
+            try {
+                return Integer.parseInt(text);
+            } catch (NumberFormatException e) {
+                return otherwise;
+            }
         }
 
         private static boolean mayEditStreams(EntityPlayerMP player) {
